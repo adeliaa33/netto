@@ -1,0 +1,316 @@
+/* ==========================================================================
+   NETTO POS — Design System Navy Premium (Static Prototype Styles)
+   Referensi: prd.md, desain.md, agent.md
+   ========================================================================== */
+
+:root {
+  --navy-primary: #142B50;
+  --navy-deep: #0F2240;
+  --navy-elevated: #1B3563;
+  --brand-blue: #1D3178;
+  --accent-orange: #F0A522;
+  --accent-orange-hover: #DC9214;
+  --profit-green: #16A36A;
+  --soft-green: #DCFCE7;
+  --warning-amber: #D97706;
+  --soft-amber: #FEF3C7;
+  --danger-red: #DC2626;
+  --soft-red: #FEE2E2;
+  --bg-page: #F4F6FA;
+  --surface-card: #FFFFFF;
+  --border-subtle: #E6EAF1;
+  --text-primary: #0F172A;
+  --text-muted: #64748B;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+[role="button"],
+select {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-orange);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Tabular numbers untuk nominal Rupiah agar sejajar rapi */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Transisi standar 150-200ms */
+.netto-transition {
+  transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Hero Navy Gradient */
+.netto-hero-navy {
+  background: linear-gradient(160deg, #163059 0%, #142B50 55%, #0F2240 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.netto-hero-navy::before {
+  content: "";
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 180px;
+  height: 180px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(240, 165, 34, 0.14) 0%, rgba(240, 165, 34, 0) 70%);
+  pointer-events: none;
+}
+
+.netto-kpi-card {
+  background: linear-gradient(135deg, #1B3768 0%, #142B50 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 28px -8px rgba(15, 34, 64, 0.35);
+}
+
+.netto-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.05);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+/* Banner Informasi / Peringatan Amber */
+.netto-banner-amber {
+  background: linear-gradient(90deg, #FEF3C7 0%, #FDE8B0 100%);
+  border: 1px solid rgba(217, 119, 6, 0.22);
+}
+
+.netto-bottom-nav {
+  background-color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  margin: 0 12px max(10px, env(safe-area-inset-bottom)) 12px;
+  box-shadow: 0 10px 28px -8px rgba(20, 43, 80, 0.18);
+}
+
+.netto-pill-track {
+  position: relative;
+}
+
+.netto-sliding-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #142B50 0%, #1D3178 100%);
+  box-shadow: 0 4px 12px -2px rgba(20, 43, 80, 0.35);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), width 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.netto-nav-item {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  border-radius: 9999px;
+  color: #64748B;
+  transition: color 200ms ease;
+}
+
+.netto-nav-item.active,
+.netto-nav-item.active-navy {
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.netto-nav-item.active svg,
+.netto-nav-item.active-navy svg {
+  color: #F0A522;
+}
+
+/* Sembunyikan scrollbar horizontal pada chip filter */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Mode Frame Mobile (390px) untuk preview presisi mockup di layar desktop */
+body.preview-mobile-frame {
+  background-color: #E2E8F0;
+}
+
+body.preview-mobile-frame .app-shell {
+  max-width: 402px;
+  min-height: calc(100vh - 56px);
+  margin: 16px auto 32px auto;
+  background-color: var(--bg-page);
+  border-radius: 36px;
+  border: 6px solid #0F172A;
+  box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+  position: relative;
+}
+
+body.preview-mobile-frame .desktop-sidebar {
+  display: none !important;
+}
+
+body.preview-mobile-frame .desktop-topbar {
+  display: none !important;
+}
+
+body.preview-mobile-frame .mobile-only-header {
+  display: flex !important;
+}
+
+body.preview-mobile-frame .desktop-only-hamburger {
+  display: none !important;
+}
+
+body.preview-mobile-frame .mobile-bottom-nav:not(.hidden) {
+  display: block !important;
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+}
+
+body.preview-mobile-frame .lg\:grid {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+body.preview-mobile-frame .md\:grid-cols-2 {
+  grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+}
+
+/* Mode Desktop Responsive (>= 1024px) — Sidebar Collapsible + Konten Terpusat */
+@media (min-width: 1024px) {
+  body:not(.preview-mobile-frame) .app-shell.has-sidebar {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  body:not(.preview-mobile-frame) .app-shell.has-sidebar #desktopDrawerBackdrop {
+    display: none !important;
+  }
+
+  body:not(.preview-mobile-frame) .app-shell.has-sidebar .desktop-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 248px;
+    flex-shrink: 0;
+    transform: none !important;
+    transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), padding 220ms ease;
+    box-shadow: none;
+  }
+
+  body:not(.preview-mobile-frame).sidebar-collapsed .app-shell.has-sidebar .desktop-sidebar {
+    width: 76px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-label,
+  body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-brand-text,
+  body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-biz-card {
+    display: none !important;
+  }
+
+  body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-header-row {
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-link,
+  body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-logout-btn {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  body:not(.preview-mobile-frame) .app-shell.has-sidebar .desktop-topbar {
+    display: none !important;
+  }
+
+  body:not(.preview-mobile-frame) .app-shell.has-sidebar .mobile-bottom-nav {
+    display: none !important;
+  }
+
+  body:not(.preview-mobile-frame) .view-section:not(#view-login) > div:not(.netto-hero-navy) {
+    max-width: 960px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  body:not(.preview-mobile-frame) .view-section:not(#view-login) > .netto-hero-navy {
+    padding-left: max(24px, calc((100% - 960px) / 2 + 24px)) !important;
+    padding-right: max(24px, calc((100% - 960px) / 2 + 24px)) !important;
+  }
+}
+
+.desktop-drawer-panel {
+  transform: translateX(-100%);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.desktop-drawer-panel.is-open {
+  transform: translateX(0);
+}
+
+/* View visibility */
+.view-section {
+  display: none;
+}
+
+.view-section.active {
+  display: block;
+  animation: fadeSlideIn 180ms ease-out;
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Foto produk/bahan blend mask di hero */
+.hero-photo-mask {
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 45%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 45%, rgba(0, 0, 0, 0) 100%);
+}
