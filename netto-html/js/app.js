@@ -4615,11 +4615,19 @@
               <p style="margin: 0; color: #475569;">Disiapkan oleh,</p>
               <p style="margin: 2px 0 0; font-weight: 800; color: #142B50;">Bagian Keuangan</p>
               <div style="height: 92px; border-bottom: 1.5px solid #94A3B8; width: 85%; margin: 0 auto;"></div>
+              <p style="margin: 5px 0 0; color: #0F172A; font-weight: 700; min-height: 14px;">${escapeHtml(
+                normalizeRole(user?.role) === "finance"
+                  ? (user?.name || "").trim()
+                  : (getBizEmployees().find((e) => normalizeRole(e.role) === "finance")?.name || "").trim()
+              )}</p>
             </td>
             <td style="width: 50%; vertical-align: top; text-align: center; padding: 6px 14px;">
               <p style="margin: 0; color: #475569;">Disetujui oleh,</p>
               <p style="margin: 2px 0 0; font-weight: 800; color: #142B50;">Pemilik Usaha / Penanggung Jawab</p>
               <div style="height: 92px; border-bottom: 1.5px solid #94A3B8; width: 85%; margin: 0 auto;"></div>
+              <p style="margin: 5px 0 0; color: #0F172A; font-weight: 700; min-height: 14px;">${escapeHtml(
+                normalizeRole(user?.role) === "owner" ? (user?.name || "").trim() : (user?.name || "").trim()
+              )}</p>
             </td>
           </tr>
         </table>
