@@ -104,6 +104,10 @@
     return runtime.transactions;
   }
 
+  function getPaidBizTransactions() {
+    return C.summarizePaidTransactions(runtime.transactions).paidTransactions;
+  }
+
   function getBizEmployees() {
     return runtime.employees;
   }
@@ -310,8 +314,21 @@
         });
       });
 
+      const salesMeta = getSalesMetaMap(biz.id);
       runtime.transactions = (salesData || []).map((s) => {
         const totalRev = Number(s.total_revenue) || 0;
+        const m = salesMeta[s.id] || {};
+        const items = itemsBySale.get(s.id) || [];
+        const itemsSum = items.reduce((acc, it) => acc + (Number(it.subtotalPrice) || 0), 0);
+        const subtotal = m.subtotal !== undefined ? Number(m.subtotal) : itemsSum > 0 ? itemsSum : totalRev;
+        const discount = Number(m.discount) || 0;
+        const pbjtAmount = m.pbjt_amount !== undefined ? Number(m.pbjt_amount) : Math.max(0, totalRev - (subtotal - discount));
+        const pbjtRate =
+          m.pbjt_rate !== undefined
+            ? Number(m.pbjt_rate)
+            : subtotal > 0 && pbjtAmount > 0
+              ? Math.round((pbjtAmount / Math.max(1, subtotal - discount)) * 100)
+              : 0;
         return {
           id: s.id,
           businessId: s.business_id,
@@ -319,29 +336,36 @@
           cashierId: s.cashier_id,
           cashierName: user.name,
           channel: s.channel || "offline",
+          tableNumber: s.table_number ?? m.table_number ?? "Takeaway",
+          paymentStatus: s.payment_status ?? m.payment_status ?? "paid",
+          orderStatus: s.order_status ?? m.order_status ?? "served",
           paymentMethod: s.payment_method || "QRIS",
-          items: itemsBySale.get(s.id) || [],
-          subtotal: totalRev,
-          discount: 0,
-          pbjtRate: 0,
-          pbjtAmount: 0,
+          paymentRef: s.payment_ref ?? m.payment_ref ?? "",
+          senderBank: m.sender_bank || "",
+          items,
+          subtotal,
+          discount,
+          pbjtRate,
+          pbjtAmount,
           grandTotal: totalRev,
           totalHpp: role === "cashier" ? 0 : Number(s.total_hpp) || 0,
           profit: role === "cashier" ? 0 : Number(s.net_profit) || 0,
           cashReceived: Number(s.cash_received) || totalRev,
           cashChange: Number(s.change_amount) || 0,
-          note: "",
+          note: s.note ?? m.note ?? "",
           createdAt: s.created_at,
         };
       });
 
-      // Bangun aktivitas terbaru & alert margin/pajak
-      runtime.activities = runtime.transactions.slice(0, 10).map((t) => ({
-        title: `Transaksi ${t.invoiceNo}`,
-        detail: `${formatRpCompact(t.grandTotal)} (${t.paymentMethod})`,
-        time: new Date(t.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-        tone: "amber",
-      }));
+      // Bangun aktivitas terbaru dari transaksi lunas (paid) saja
+      runtime.activities = getPaidBizTransactions()
+        .slice(0, 10)
+        .map((t) => ({
+          title: `Transaksi ${t.invoiceNo} (${t.tableNumber})`,
+          detail: `${formatRpCompact(t.grandTotal)} (${t.paymentMethod})`,
+          time: new Date(t.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+          tone: "amber",
+        }));
 
       syncAlertsNotifications();
     } catch (err) {
@@ -438,9 +462,13 @@
     if (prodSummaryGrid) prodSummaryGrid.classList.toggle("hidden", isCashier);
 
     const teamCard = document.getElementById("teamManagementCard");
+    const qrisCard = document.getElementById("ownerQrisCard");
+    const bankCard = document.getElementById("ownerBankCard");
     const editBtn = document.getElementById("btnToggleEditProfil");
     const roNotice = document.getElementById("profEmployeeReadOnlyNotice");
     if (teamCard) teamCard.classList.toggle("hidden", !isOwner);
+    if (qrisCard) qrisCard.classList.toggle("hidden", !isOwner);
+    if (bankCard) bankCard.classList.toggle("hidden", !isOwner);
     if (editBtn) editBtn.classList.toggle("hidden", !isOwner);
     if (roNotice) roNotice.classList.toggle("hidden", isOwner);
 
@@ -618,8 +646,10 @@
       renderKasirCatalog();
       renderCart();
       renderKasirHistory();
+      renderActiveTablesAndKitchen();
     }
     if (viewId === "view-laporan") updateLaporanFilters();
+    if (viewId === "view-riwayat-resep") renderRecipeHistoryView();
     if (viewId === "view-profil") renderProfilPage();
 
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -837,6 +867,18 @@
     if (editBtn) editBtn.classList.toggle("hidden", !isOwner);
     if (roNotice) roNotice.classList.toggle("hidden", isOwner);
     toggleEditProfil(false);
+
+    const qrisCard = document.getElementById("ownerQrisCard");
+    if (qrisCard) {
+      qrisCard.classList.toggle("hidden", !isOwner);
+      if (isOwner) renderOwnerQrisSettings();
+    }
+
+    const bankCard = document.getElementById("ownerBankCard");
+    if (bankCard) {
+      bankCard.classList.toggle("hidden", !isOwner);
+      if (isOwner) renderOwnerBankSettings();
+    }
 
     const teamCard = document.getElementById("teamManagementCard");
     if (teamCard) {
@@ -1307,6 +1349,33 @@
     if (window.lucide) window.lucide.createIcons();
   }
 
+  function getRestockStorageKey() {
+    const biz = getCurrentBusiness();
+    return biz ? `netto_restock_history_${biz.id}` : "netto_restock_history_default";
+  }
+
+  function getRestockHistoryMap() {
+    try {
+      const raw = localStorage.getItem(getRestockStorageKey());
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function getIngredientRestockHistory(ingId) {
+    const map = getRestockHistoryMap();
+    return Array.isArray(map[ingId]) ? map[ingId] : [];
+  }
+
+  function appendIngredientRestockHistory(ingId, entry) {
+    const map = getRestockHistoryMap();
+    const list = Array.isArray(map[ingId]) ? map[ingId] : [];
+    list.unshift(entry);
+    map[ingId] = list.slice(0, 30);
+    localStorage.setItem(getRestockStorageKey(), JSON.stringify(map));
+  }
+
   function closeRestockModal() {
     restockIngredientId = null;
     document.getElementById("modalRestockIngredient")?.classList.add("hidden");
@@ -1356,6 +1425,13 @@
         .eq("id", ing.id)
         .eq("business_id", biz.id);
       if (error) throw error;
+      appendIngredientRestockHistory(ing.id, {
+        addedQty,
+        unit: ing.purchaseUnit,
+        addedPrice,
+        newTotalQty: newQty,
+        createdAt: new Date().toISOString(),
+      });
       closeRestockModal();
       await syncBusinessDataFromSupabase();
       renderIngredientsList();
@@ -1526,13 +1602,34 @@
     }
 
     listEl.innerHTML = filtered
-      .map(
-        (ing) => `
+      .map((ing) => {
+        const history = getIngredientRestockHistory(ing.id);
+        const totalAddedQty = history.reduce((s, h) => s + (Number(h.addedQty) || 0), 0);
+        const totalAddedPrice = history.reduce((s, h) => s + (Number(h.addedPrice) || 0), 0);
+        const latestUpdateDate =
+          history.length > 0 ? new Date(history[0].createdAt).toLocaleDateString("id-ID") : ing.updatedAt;
+        const historyRowsHtml = history
+          .map((h, idx) => {
+            const d = new Date(h.createdAt);
+            const dtStr = `${d.toLocaleDateString("id-ID")} ${d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
+            return `
+              <div class="${idx > 0 ? "restock-extra hidden " : ""}flex items-center justify-between gap-2 py-1.5 text-[11px]">
+                <div class="min-w-0">
+                  <span class="font-bold text-[#16A36A] tabular-nums">+${Number(h.addedQty).toLocaleString("id-ID")} ${escapeHtml(h.unit)}</span>
+                  <span class="text-[#64748B]"> &bull; ${formatRpCompact(h.addedPrice)}</span>
+                  <span class="text-[#94A3B8]"> (Total: ${Number(h.newTotalQty).toLocaleString("id-ID")} ${escapeHtml(h.unit)})</span>
+                </div>
+                <span class="text-[#64748B] tabular-nums shrink-0">${dtStr}</span>
+              </div>`;
+          })
+          .join("");
+
+        return `
         <div class="ingredient-card netto-card p-4">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <h3 class="text-[15px] font-bold text-[#142B50] leading-snug truncate">${escapeHtml(ing.name)}</h3>
-              <p class="text-xs text-[#64748B] mt-0.5">${escapeHtml(ing.category)} &bull; Beli: ${ing.purchaseQty} ${escapeHtml(ing.purchaseUnit)}</p>
+              <p class="text-xs text-[#64748B] mt-0.5">${escapeHtml(ing.category)} &bull; Beli: ${ing.purchaseQty.toLocaleString("id-ID")} ${escapeHtml(ing.purchaseUnit)}</p>
               <span class="inline-flex items-center gap-1 mt-2 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[11px] font-bold">
                 <i data-lucide="check-circle-2" class="w-3 h-3"></i>
                 <span>Harga Bersih: ${formatRpDecimal(ing.netUnitCost)} / ${escapeHtml(ing.baseUnit)}</span>
@@ -1542,11 +1639,11 @@
               <p class="text-[15px] font-extrabold text-[#142B50] tabular-nums">${formatRpCompact(ing.purchasePrice)}</p>
               <div class="flex items-center gap-1.5">
                 <button type="button" onclick="openRestockModal('${ing.id}')" title="Tambah Stok Bahan"
-                  class="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[11px] font-bold text-[#B45309] hover:bg-[#FDE68A]">+ Stok</button>
+                  class="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[11px] font-bold text-[#B45309] hover:bg-[#FDE68A] cursor-pointer">+ Stok</button>
                 <button type="button" onclick="editIngredient('${ing.id}')" title="Edit Bahan"
-                  class="px-2.5 py-1 rounded-lg bg-[#F4F6FA] text-[11px] font-bold text-[#142B50] hover:bg-[#E6EAF1]">Edit</button>
+                  class="px-2.5 py-1 rounded-lg bg-[#F4F6FA] text-[11px] font-bold text-[#142B50] hover:bg-[#E6EAF1] cursor-pointer">Edit</button>
                 <button type="button" onclick="deleteIngredient('${ing.id}')" title="Hapus Bahan"
-                  class="px-2 py-1 rounded-lg bg-[#FEE2E2] text-[11px] font-bold text-[#DC2626] hover:bg-[#FECACA]">Hapus</button>
+                  class="px-2 py-1 rounded-lg bg-[#FEE2E2] text-[11px] font-bold text-[#DC2626] hover:bg-[#FECACA] cursor-pointer">Hapus</button>
               </div>
             </div>
           </div>
@@ -1561,11 +1658,30 @@
             </div>
             <div>
               <p class="text-[10.5px] text-[#94A3B8]">Update</p>
-              <p class="font-bold text-[#0F172A] mt-0.5">${escapeHtml(ing.updatedAt)}</p>
+              <p class="font-bold text-[#0F172A] mt-0.5">${escapeHtml(latestUpdateDate)}</p>
             </div>
           </div>
-        </div>`
-      )
+          ${
+            history.length > 0
+              ? `<div class="mt-2.5 rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] px-3 py-2">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-[#E6EAF1]">
+                    <span class="text-[10.5px] font-extrabold text-[#142B50]">Riwayat Tambah Stok (${history.length}x)</span>
+                    <div class="flex items-center gap-2">
+                      <span class="text-[10.5px] font-bold text-[#16A36A] tabular-nums">Total: +${totalAddedQty.toLocaleString("id-ID")} ${escapeHtml(ing.purchaseUnit)} (${formatRpCompact(totalAddedPrice)})</span>
+                      ${
+                        history.length > 1
+                          ? `<button type="button" onclick="this.closest('.ingredient-card').querySelectorAll('.restock-extra').forEach(el => el.classList.toggle('hidden')); this.textContent = this.textContent === 'Lihat semua' ? 'Ringkas' : 'Lihat semua';"
+                              class="text-[10.5px] font-bold text-[#1D3178] hover:underline cursor-pointer">Lihat semua</button>`
+                          : ""
+                      }
+                    </div>
+                  </div>
+                  <div class="divide-y divide-[#E6EAF1]">${historyRowsHtml}</div>
+                </div>`
+              : ""
+          }
+        </div>`;
+      })
       .join("");
     if (window.lucide) window.lucide.createIcons();
   }
@@ -1628,6 +1744,7 @@
     document.getElementById("prodOnlineComm").value = prod.onlineCommissionPercent ?? 25;
     const imgInput = document.getElementById("prodImageUrl");
     if (imgInput) imgInput.value = prod.imageUrl || "";
+    updateProdPhotoStatusText();
 
     formBomItems = (prod.bom || []).map((b) => ({ ...b }));
     renderFormBomItems();
@@ -1665,6 +1782,11 @@
     document.getElementById("prodPriceOffline").value = "";
     const imgInput = document.getElementById("prodImageUrl");
     if (imgInput) imgInput.value = "";
+    const upEl = document.getElementById("prodPhotoUpload");
+    const camEl = document.getElementById("prodPhotoCamera");
+    if (upEl) upEl.value = "";
+    if (camEl) camEl.value = "";
+    updateProdPhotoStatusText();
     formBomItems = [];
     renderFormBomItems();
     recalculateProductHpp();
@@ -2087,11 +2209,16 @@
                 <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p class="text-[15px] font-extrabold text-[#0F172A] tabular-nums">${formatRp(p.offlinePrice)}</p>
-                    <p class="text-[10.5px] text-[#64748B] tabular-nums">Online: ${formatRp(pricing.online.recommendedPrice)}</p>
+                    <p class="text-[10.5px] text-[#64748B] tabular-nums">HPP: ${formatRp(p.hppPerPortion)} &bull; Online: ${formatRp(pricing.online.recommendedPrice)}</p>
                   </div>
-                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeCls}">
-                    ${pricing.offline.marginPercentRounded}% &bull; ${pricing.offline.status.label}
-                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${p.isActive !== false ? "bg-[#DCFCE7] text-[#16A36A]" : "bg-[#F1F5F9] text-[#64748B]"}">
+                      ${p.isActive !== false ? "Aktif" : "Nonaktif"}
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeCls}">
+                      ${pricing.offline.marginPercentRounded}% &bull; ${pricing.offline.status.label}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2133,7 +2260,9 @@
       if (el) el.textContent = val;
     };
     setTxt("resepProdName", prod.name);
-    setTxt("resepProdSku", `${prod.sku} • ${prod.category}`);
+    setTxt("resepProdSku", prod.sku || "-");
+    setTxt("resepProdCat", prod.category || "-");
+    setTxt("resepProdPriceHero", formatRpCompact(prod.offlinePrice));
     const imgEl = document.getElementById("resepProdImg");
     if (imgEl) imgEl.src = prod.photoUrl;
     setTxt("resepHppValue", formatRpCompact(prod.hppPerPortion));
@@ -2171,9 +2300,103 @@
   function saveResepConfirm() {
     navigateTo("view-resep");
   }
+  const DEFAULT_PRODUCT_PHOTO =
+    "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=500&q=80";
+
+  function updateProdPhotoStatusText() {
+    const val = (document.getElementById("prodImageUrl")?.value || "").trim();
+    const statusEl = document.getElementById("prodPhotoStatusText");
+    if (!statusEl) return;
+    statusEl.textContent =
+      val && val !== DEFAULT_PRODUCT_PHOTO
+        ? "Foto produk kustom siap disimpan."
+        : "Menggunakan foto default produk.";
+  }
+
+  function handleProductPhotoFile(input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Pilih file gambar (JPG, PNG, atau WebP).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 400;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.75);
+          const urlEl = document.getElementById("prodImageUrl");
+          if (urlEl) urlEl.value = dataUrl;
+          updateProdPhotoStatusText();
+          recalculateProductHpp();
+        }
+      };
+      img.src = String(e.target?.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearProductPhoto() {
+    const urlEl = document.getElementById("prodImageUrl");
+    const upEl = document.getElementById("prodPhotoUpload");
+    const camEl = document.getElementById("prodPhotoCamera");
+    if (urlEl) urlEl.value = "";
+    if (upEl) upEl.value = "";
+    if (camEl) camEl.value = "";
+    updateProdPhotoStatusText();
+    recalculateProductHpp();
+  }
+
+  function renderRecipeHistoryView() {
+    const prod = getBizProducts().find((p) => p.id === activeRecipeProductId) || getBizProducts()[0];
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    document.getElementById("riwayatRestoreStatus")?.classList.add("hidden");
+    if (!prod) return;
+    const imgEl = document.getElementById("riwayatProdImg");
+    if (imgEl) imgEl.src = prod.photoUrl || DEFAULT_PRODUCT_PHOTO;
+    setTxt("riwayatProdName", prod.name);
+    setTxt("riwayatProdMeta", `SKU: ${prod.sku || "-"} • ${prod.category || "-"}`);
+    setTxt("riwayatActiveHpp", Math.round(prod.hppPerPortion || 0).toLocaleString("id-ID"));
+  }
+
   function restoreRecipeVersion(ver) {
-    alert(`Versi resep ${ver} dipulihkan.`);
-    navigateTo("view-resep");
+    const prod = getBizProducts().find((p) => p.id === activeRecipeProductId) || getBizProducts()[0];
+    const statusBox = document.getElementById("riwayatRestoreStatus");
+    const statusText = document.getElementById("riwayatRestoreStatusText");
+    const verEl = document.getElementById("riwayatActiveVersion");
+    const changeEl = document.getElementById("riwayatChangeCount");
+    const currentVer = verEl ? verEl.textContent.trim() : "V3";
+    const nextNum = (parseInt(currentVer.replace(/\D/g, ""), 10) || 3) + 1;
+    if (verEl) verEl.textContent = `V${nextNum}`;
+    if (changeEl) changeEl.textContent = String((parseInt(changeEl.textContent, 10) || 0) + 1);
+    if (statusText) {
+      statusText.textContent = `Versi ${ver} untuk ${prod ? prod.name : "produk ini"} berhasil dipulihkan menjadi versi aktif V${nextNum} tanpa menghapus riwayat sebelumnya.`;
+    }
+    if (statusBox) {
+      statusBox.classList.remove("hidden");
+      statusBox.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
   function setResepChannel(channel) {
     const offBtn = document.getElementById("resepChanOffline");
@@ -2307,8 +2530,28 @@
     renderCart();
   }
 
+  function onKasirDiscountPercentInput() {
+    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const pct = Math.max(0, Math.min(100, parseFloat(document.getElementById("kasirDiscountPercentInput")?.value || "0") || 0));
+    const discRp = Math.round(subtotal * (pct / 100));
+    const discEl = document.getElementById("kasirDiscountInput");
+    if (discEl) discEl.value = discRp > 0 ? discRp.toLocaleString("id-ID") : "0";
+    renderCart();
+  }
+
+  function onKasirDiscountRpInput() {
+    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const discRp = parseIdNumber(document.getElementById("kasirDiscountInput")?.value);
+    const pctEl = document.getElementById("kasirDiscountPercentInput");
+    if (pctEl) {
+      const pct = subtotal > 0 ? Math.min(100, Math.round((discRp / subtotal) * 1000) / 10) : 0;
+      pctEl.value = String(pct);
+    }
+    renderCart();
+  }
+
   function getKasirTotals() {
-    const discountInput = parseFloat(document.getElementById("kasirDiscountInput")?.value || "0");
+    const discountInput = parseIdNumber(document.getElementById("kasirDiscountInput")?.value);
     const pbjtEnabled = Boolean(document.getElementById("pbjtEnabled")?.checked);
     const pbjtRatePercent = parseFloat(document.getElementById("pbjtRateInput")?.value || "0");
     return C.calculatePosTotals({
@@ -2319,9 +2562,51 @@
     });
   }
 
+  let activeOpenBillId = null;
+  let activeOpenBillMode = null; // 'append' | 'settle' | null
+  let kasirWorkspaceTab = "pos";
+
+  function switchKasirWorkspaceTab(tab) {
+    kasirWorkspaceTab = tab === "tables" ? "tables" : "pos";
+    const posPanel = document.getElementById("kasirPosPanel");
+    const tablesPanel = document.getElementById("kasirActiveTablesPanel");
+    const btnPos = document.getElementById("btnTabKasirPos");
+    const btnTables = document.getElementById("btnTabKasirTables");
+    const activeCls = "px-4 py-2 rounded-xl text-xs font-bold bg-[#142B50] text-white shadow-xs cursor-pointer netto-transition inline-flex items-center gap-1.5";
+    const inactiveCls = "px-4 py-2 rounded-xl text-xs font-bold text-[#64748B] hover:text-[#142B50] cursor-pointer netto-transition inline-flex items-center gap-1.5";
+    if (posPanel) posPanel.classList.toggle("hidden", kasirWorkspaceTab !== "pos");
+    if (tablesPanel) tablesPanel.classList.toggle("hidden", kasirWorkspaceTab !== "tables");
+    if (btnPos) btnPos.className = kasirWorkspaceTab === "pos" ? activeCls : inactiveCls;
+    if (btnTables) btnTables.className = kasirWorkspaceTab === "tables" ? activeCls : inactiveCls;
+    if (kasirWorkspaceTab === "tables") renderActiveTablesAndKitchen();
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function updateAppendBanner() {
+    const banner = document.getElementById("kasirAppendBanner");
+    const textEl = document.getElementById("kasirAppendBannerText");
+    if (!banner) return;
+    if (activeOpenBillId && activeOpenBillMode === "append") {
+      const bill = getBizTransactions().find((t) => t.id === activeOpenBillId);
+      if (textEl && bill) {
+        textEl.textContent = `Menambah pesanan ke ${bill.tableNumber} (${bill.invoiceNo}) • Tagihan saat ini: ${formatRpCompact(bill.grandTotal)}`;
+      }
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+
+  function cancelAppendOpenBill() {
+    activeOpenBillId = null;
+    activeOpenBillMode = null;
+    updateAppendBanner();
+  }
+
   function goToKasirStep(step) {
     if (step === "method") {
-      if (cart.length === 0) {
+      const isSettling = Boolean(activeOpenBillId && activeOpenBillMode === "settle");
+      if (!isSettling && cart.length === 0) {
         const err = document.getElementById("kasirCartError");
         if (err) {
           err.textContent = "Keranjang masih kosong. Tambahkan produk terlebih dahulu.";
@@ -2329,7 +2614,17 @@
         }
         return;
       }
+      if (!isSettling) {
+        activeOpenBillId = null;
+        activeOpenBillMode = null;
+        updateAppendBanner();
+      }
       document.getElementById("kasirCartError")?.classList.add("hidden");
+    }
+    if (step === "cart" && activeOpenBillMode === "settle") {
+      activeOpenBillId = null;
+      activeOpenBillMode = null;
+      updateAppendBanner();
     }
 
     ["kasirStepCart", "kasirStepMethod", "kasirStepDetail", "kasirStepSuccess", "kasirStepReceipt"].forEach((id) => {
@@ -2358,23 +2653,287 @@
     }
   }
 
+  let qrisTimerInterval = null;
+  let pendingOwnerQrisImage = null;
+
+  function getQrisStorageKey() {
+    const biz = getCurrentBusiness();
+    return biz ? `netto_qris_${biz.id}` : "netto_qris_default";
+  }
+
+  function getBizQrisSettings() {
+    try {
+      const raw = localStorage.getItem(getQrisStorageKey());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          imageDataUrl: parsed.imageDataUrl || "",
+          codeText: parsed.codeText || "",
+          timerMinutes: Math.max(1, parseInt(parsed.timerMinutes, 10) || 15),
+        };
+      }
+    } catch (_) {
+      // ignore
+    }
+    return { imageDataUrl: "", codeText: "", timerMinutes: 15 };
+  }
+
+  function saveBizQrisSettings(settings) {
+    localStorage.setItem(getQrisStorageKey(), JSON.stringify(settings));
+  }
+
+  function renderOwnerQrisSettings() {
+    const settings = getBizQrisSettings();
+    pendingOwnerQrisImage = settings.imageDataUrl;
+    const box = document.getElementById("ownerQrisPreviewBox");
+    const codeEl = document.getElementById("ownerQrisCodeText");
+    const minEl = document.getElementById("ownerQrisMinutes");
+    document.getElementById("ownerQrisSavedStatus")?.classList.add("hidden");
+
+    if (box) {
+      box.innerHTML = settings.imageDataUrl
+        ? `<img src="${settings.imageDataUrl}" alt="QRIS Toko" class="w-full h-full object-contain rounded-lg" />`
+        : `<span class="text-[10.5px] text-[#94A3B8]">Belum ada QRIS</span>`;
+    }
+    if (codeEl) codeEl.value = settings.codeText || "";
+    if (minEl) minEl.value = settings.timerMinutes || 15;
+  }
+
+  function handleOwnerQrisUpload(input) {
+    const user = getCurrentUser();
+    if (!user || normalizeRole(user.role) !== "owner") return;
+    const file = input?.files?.[0];
+    if (!file || !file.type.startsWith("image/")) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 480;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          pendingOwnerQrisImage = canvas.toDataURL("image/png", 0.85);
+          const box = document.getElementById("ownerQrisPreviewBox");
+          if (box) {
+            box.innerHTML = `<img src="${pendingOwnerQrisImage}" alt="QRIS Toko" class="w-full h-full object-contain rounded-lg" />`;
+          }
+        }
+      };
+      img.src = String(e.target?.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearOwnerQris() {
+    const user = getCurrentUser();
+    if (!user || normalizeRole(user.role) !== "owner") return;
+    pendingOwnerQrisImage = "";
+    const cur = getBizQrisSettings();
+    saveBizQrisSettings({ ...cur, imageDataUrl: "" });
+    const fileEl = document.getElementById("ownerQrisFile");
+    if (fileEl) fileEl.value = "";
+    renderOwnerQrisSettings();
+  }
+
+  function saveOwnerQrisSettings() {
+    const user = getCurrentUser();
+    if (!user || normalizeRole(user.role) !== "owner") return;
+    const codeText = (document.getElementById("ownerQrisCodeText")?.value || "").trim();
+    const timerMinutes = Math.max(1, Math.min(120, parseInt(document.getElementById("ownerQrisMinutes")?.value || "15", 10) || 15));
+    const cur = getBizQrisSettings();
+    const imageDataUrl = pendingOwnerQrisImage !== null ? pendingOwnerQrisImage : cur.imageDataUrl;
+    saveBizQrisSettings({ imageDataUrl, codeText, timerMinutes });
+    const statusEl = document.getElementById("ownerQrisSavedStatus");
+    if (statusEl) statusEl.classList.remove("hidden");
+  }
+
+  function getBankStorageKey() {
+    const biz = getCurrentBusiness();
+    return biz ? `netto_bank_${biz.id}` : "netto_bank_default";
+  }
+
+  function getBizBankSettings() {
+    const biz = getCurrentBusiness();
+    try {
+      const raw = localStorage.getItem(getBankStorageKey());
+      if (raw) {
+        const p = JSON.parse(raw);
+        return {
+          bankName: p.bankName || "Bank BCA",
+          accountNumber: p.accountNumber || "",
+          accountHolder: p.accountHolder || (biz ? biz.name : "NETTO POS"),
+        };
+      }
+    } catch (_) {
+      // ignore
+    }
+    return { bankName: "Bank BCA", accountNumber: "", accountHolder: biz ? biz.name : "NETTO POS" };
+  }
+
+  function renderOwnerBankSettings() {
+    const bank = getBizBankSettings();
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    };
+    setVal("ownerBankName", bank.bankName);
+    setVal("ownerBankAccount", bank.accountNumber);
+    setVal("ownerBankHolder", bank.accountHolder);
+    document.getElementById("ownerBankSavedStatus")?.classList.add("hidden");
+  }
+
+  function saveOwnerBankSettings() {
+    const user = getCurrentUser();
+    if (!user || normalizeRole(user.role) !== "owner") return;
+    const bankName = (document.getElementById("ownerBankName")?.value || "").trim() || "Bank BCA";
+    const accountNumber = (document.getElementById("ownerBankAccount")?.value || "").trim();
+    const accountHolder = (document.getElementById("ownerBankHolder")?.value || "").trim() || "-";
+    localStorage.setItem(getBankStorageKey(), JSON.stringify({ bankName, accountNumber, accountHolder }));
+    const st = document.getElementById("ownerBankSavedStatus");
+    if (st) st.classList.remove("hidden");
+  }
+
+  function renderKasirBankPanel() {
+    const bank = getBizBankSettings();
+    const setTxt = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = v;
+    };
+    setTxt("kasirBankName", bank.bankName || "Transfer Bank");
+    setTxt("kasirBankAccount", bank.accountNumber || "Belum diatur Owner");
+    setTxt("kasirBankHolder", bank.accountNumber ? `a.n. ${bank.accountHolder}` : "Minta Pemilik mengisi rekening di Profil");
+    document.getElementById("bankCopyFeedback")?.classList.add("hidden");
+  }
+
+  function copyKasirBankAccount() {
+    const bank = getBizBankSettings();
+    const fb = document.getElementById("bankCopyFeedback");
+    if (!bank.accountNumber) {
+      if (fb) {
+        fb.textContent = "Nomor rekening belum diisi oleh Pemilik di menu Profil.";
+        fb.className = "text-[11px] font-bold text-[#DC2626]";
+      }
+      return;
+    }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(bank.accountNumber).catch(() => {});
+    if (fb) {
+      fb.textContent = `Nomor rekening ${bank.accountNumber} (${bank.bankName}) disalin.`;
+      fb.className = "text-[11px] font-bold text-[#16A36A]";
+    }
+  }
+
+  function stopQrisCountdown() {
+    if (qrisTimerInterval) {
+      clearInterval(qrisTimerInterval);
+      qrisTimerInterval = null;
+    }
+  }
+
+  function startQrisCountdown(minutes) {
+    stopQrisCountdown();
+    let remaining = Math.max(1, minutes) * 60;
+    const timerEl = document.getElementById("qrisCountdownTimer");
+    const renderTick = () => {
+      if (!timerEl) return;
+      const h = Math.floor(remaining / 3600);
+      const m = Math.floor((remaining % 3600) / 60);
+      const s = remaining % 60;
+      timerEl.textContent = [h, m, s].map((v) => String(v).padStart(2, "0")).join(":");
+    };
+    renderTick();
+    qrisTimerInterval = setInterval(() => {
+      if (remaining > 0) {
+        remaining -= 1;
+        renderTick();
+      } else {
+        stopQrisCountdown();
+      }
+    }, 1000);
+  }
+
+  function renderKasirQrisPanel() {
+    const user = getCurrentUser();
+    const isOwner = user ? normalizeRole(user.role) === "owner" : false;
+    const settings = getBizQrisSettings();
+    const box = document.getElementById("kasirQrisDisplay");
+    const editBtn = document.getElementById("btnKasirEditQris");
+    document.getElementById("qrisCopyFeedback")?.classList.add("hidden");
+
+    if (box) {
+      if (settings.imageDataUrl) {
+        box.innerHTML = `<img src="${settings.imageDataUrl}" alt="QRIS Pembayaran" class="w-40 h-40 object-contain rounded-xl" />`;
+      } else {
+        box.innerHTML = `<p class="text-[11px] text-[#64748B] max-w-[155px] leading-relaxed">${
+          isOwner
+            ? "QRIS belum diunggah. Klik tombol Edit QRIS di bawah untuk mengunggah."
+            : "QRIS toko belum diunggah oleh Pemilik."
+        }</p>`;
+      }
+    }
+    if (editBtn) editBtn.classList.toggle("hidden", !isOwner);
+    startQrisCountdown(settings.timerMinutes);
+  }
+
+  function copyKasirQrisCode() {
+    const settings = getBizQrisSettings();
+    const biz = getCurrentBusiness();
+    const textToCopy = settings.codeText || (biz ? biz.business_code : "QRIS-NETTO");
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(textToCopy).catch(() => {});
+    }
+    const fb = document.getElementById("qrisCopyFeedback");
+    if (fb) {
+      fb.textContent = settings.codeText
+        ? `Kode QR (${settings.codeText}) berhasil disalin.`
+        : "Kode QR toko berhasil disalin.";
+      fb.classList.remove("hidden");
+    }
+  }
+
   function proceedToPayDetail() {
-    const { grandTotal } = getKasirTotals();
+    const activeBill = activeOpenBillId ? getBizTransactions().find((t) => t.id === activeOpenBillId) : null;
+    const { grandTotal } = activeBill ? { grandTotal: activeBill.grandTotal } : getKasirTotals();
     const totalEl = document.getElementById("kasirDetailTotal");
     const titleEl = document.getElementById("kasirDetailHeaderTitle");
     if (totalEl) totalEl.textContent = formatRpCompact(grandTotal);
     if (titleEl) titleEl.textContent = `Pembayaran ${kasirPayment}`;
     document.getElementById("kasirCheckoutError")?.classList.add("hidden");
+    const refWrap = document.getElementById("kasirPaymentRefWrap");
+    if (refWrap) refWrap.classList.toggle("hidden", kasirPayment === "Tunai");
+    const bankSenderWrap = document.getElementById("kasirBankSenderWrap");
+    if (bankSenderWrap) bankSenderWrap.classList.toggle("hidden", kasirPayment !== "Transfer Bank");
+    stopQrisCountdown();
 
     ["payDetailQris", "payDetailBank", "payDetailCash"].forEach((id) => {
       document.getElementById(id)?.classList.add("hidden");
     });
-    if (kasirPayment === "QRIS") document.getElementById("payDetailQris")?.classList.remove("hidden");
-    else if (kasirPayment === "Transfer Bank") document.getElementById("payDetailBank")?.classList.remove("hidden");
-    else {
+    if (kasirPayment === "QRIS") {
+      document.getElementById("payDetailQris")?.classList.remove("hidden");
+      renderKasirQrisPanel();
+    } else if (kasirPayment === "Transfer Bank") {
+      document.getElementById("payDetailBank")?.classList.remove("hidden");
+      renderKasirBankPanel();
+    } else {
       document.getElementById("payDetailCash")?.classList.remove("hidden");
       const cashInp = document.getElementById("kasirCashReceived");
-      if (cashInp && (!cashInp.value || Number(cashInp.value) === 0)) cashInp.value = grandTotal;
+      if (cashInp && (!cashInp.value || parseIdNumber(cashInp.value) === 0)) {
+        cashInp.value = Math.round(grandTotal).toLocaleString("id-ID");
+      }
       updateCashChange();
     }
     goToKasirStep("detail");
@@ -2436,7 +2995,7 @@
 
   function updateCashChange() {
     const { grandTotal } = getKasirTotals();
-    const received = parseFloat(document.getElementById("kasirCashReceived")?.value || "0");
+    const received = parseIdNumber(document.getElementById("kasirCashReceived")?.value);
     const change = received - grandTotal;
     const el = document.getElementById("kasirCashChange");
     if (!el) return;
@@ -2449,98 +3008,189 @@
     }
   }
 
-  async function completeCheckout() {
+  let isSubmittingCheckout = false;
+
+  function generateNextInvoiceNumber() {
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+    const prefix = `INV-${ymd}-`;
+    const todayTrx = getBizTransactions().filter((t) => String(t.invoiceNo || "").startsWith(prefix));
+    let maxSeq = 0;
+    todayTrx.forEach((t) => {
+      const part = String(t.invoiceNo || "").slice(prefix.length);
+      const n = parseInt(part, 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    });
+    return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+  }
+
+  const SALES_EXT_COLS = ["table_number", "payment_status", "order_status", "note", "payment_ref"];
+
+  function getSalesMetaMap(bizId) {
+    try {
+      const raw = localStorage.getItem(`netto_sales_meta_${bizId}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveSaleMeta(bizId, saleId, partialMeta) {
+    if (!bizId || !saleId) return;
+    const map = getSalesMetaMap(bizId);
+    map[saleId] = { ...(map[saleId] || {}), ...partialMeta };
+    localStorage.setItem(`netto_sales_meta_${bizId}`, JSON.stringify(map));
+  }
+
+  function stripExtSaleCols(payload) {
+    const clean = { ...payload };
+    SALES_EXT_COLS.forEach((k) => delete clean[k]);
+    return clean;
+  }
+
+  function isSchemaColError(err) {
+    const msg = String(err?.message || "").toLowerCase();
+    return err?.code === "PGRST204" || msg.includes("schema cache") || msg.includes("column");
+  }
+
+  async function insertSaleResilient(db, bizId, payload) {
+    const { data, error } = await db.from("sales").insert([payload]).select().single();
+    if (!error) {
+      saveSaleMeta(bizId, data.id, payload);
+      return data;
+    }
+    if (!isSchemaColError(error)) throw error;
+    const { data: fallbackData, error: fbErr } = await db
+      .from("sales")
+      .insert([stripExtSaleCols(payload)])
+      .select()
+      .single();
+    if (fbErr) throw fbErr;
+    saveSaleMeta(bizId, fallbackData.id, payload);
+    return fallbackData;
+  }
+
+  async function updateSaleResilient(db, bizId, saleId, payload) {
+    saveSaleMeta(bizId, saleId, payload);
+    const { error } = await db.from("sales").update(payload).eq("id", saleId).eq("business_id", bizId);
+    if (!error) return;
+    if (!isSchemaColError(error)) throw error;
+    const basePayload = stripExtSaleCols(payload);
+    if (Object.keys(basePayload).length === 0) return;
+    const { error: fbErr } = await db.from("sales").update(basePayload).eq("id", saleId).eq("business_id", bizId);
+    if (fbErr) throw fbErr;
+  }
+
+  async function lockCartItemsHpp(db, items) {
+    const prodIds = items.map((i) => i.productId);
+    const { data: prodHppRows, error: hppErr } = await db.from("products").select("id, total_hpp").in("id", prodIds);
+    if (hppErr) throw hppErr;
+    const hppMap = new Map((prodHppRows || []).map((r) => [r.id, Number(r.total_hpp) || 0]));
+    return items.map((i) => {
+      const lockedHpp = hppMap.has(i.productId) ? hppMap.get(i.productId) : i.unitHpp || 0;
+      return {
+        productId: i.productId,
+        name: i.name,
+        qty: i.qty,
+        unitPrice: i.price,
+        lockedUnitHpp: lockedHpp,
+        subtotalPrice: i.price * i.qty,
+        subtotalHpp: lockedHpp * i.qty,
+      };
+    });
+  }
+
+  async function saveOpenBill() {
+    if (isSubmittingCheckout) return;
     const user = getCurrentUser();
     const biz = getCurrentBusiness();
     if (!user || !biz) return;
 
-    const errBox = document.getElementById("kasirCheckoutError");
-    const totals = getKasirTotals();
-
+    const errBox = document.getElementById("kasirCartError");
     if (cart.length === 0) {
       if (errBox) {
-        errBox.textContent = "Keranjang masih kosong. Tambahkan produk terlebih dahulu.";
+        errBox.textContent = "Keranjang masih kosong. Pilih menu sebelum menyimpan Open Bill.";
         errBox.classList.remove("hidden");
       }
       return;
     }
-
-    let cashReceived = totals.grandTotal;
-    let cashChange = 0;
-    if (kasirPayment === "Tunai") {
-      cashReceived = parseFloat(document.getElementById("kasirCashReceived")?.value || "0");
-      if (cashReceived < totals.grandTotal) {
-        if (errBox) {
-          errBox.textContent = "Uang diterima tidak boleh kurang dari total pembayaran.";
-          errBox.classList.remove("hidden");
-        }
-        return;
-      }
-      cashChange = cashReceived - totals.grandTotal;
-    }
     if (errBox) errBox.classList.add("hidden");
 
-    const seq = getBizTransactions().length + 1;
-    const now = new Date();
-    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
-    const invoiceNo = `INV-${ymd}-${String(seq).padStart(4, "0")}`;
+    const tableNumber = document.getElementById("kasirTableSelect")?.value || "Takeaway";
     const note = (document.getElementById("kasirOrderNote")?.value || "").trim();
+    const totals = getKasirTotals();
+    const btn = document.getElementById("btnSaveOpenBill");
+    isSubmittingCheckout = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Menyimpan...";
+    }
 
     try {
       const db = getDb();
-      // Ambil HPP produk terbaru dari tabel products agar locked_unit_hpp akurat meski kasir tidak melihatnya
-      const prodIds = cart.map((i) => i.productId);
-      const { data: prodHppRows, error: hppErr } = await db
-        .from("products")
-        .select("id, total_hpp")
-        .in("id", prodIds);
-      if (hppErr) throw hppErr;
-
-      const hppMap = new Map((prodHppRows || []).map((r) => [r.id, Number(r.total_hpp) || 0]));
-      const lockedItems = cart.map((i) => {
-        const lockedHpp = hppMap.has(i.productId) ? hppMap.get(i.productId) : i.unitHpp || 0;
-        return {
-          productId: i.productId,
-          name: i.name,
-          qty: i.qty,
-          unitPrice: i.price,
-          lockedUnitHpp: lockedHpp,
-          subtotalPrice: i.price * i.qty,
-          subtotalHpp: lockedHpp * i.qty,
-        };
-      });
-
-      const totalHpp = lockedItems.reduce((s, i) => s + i.subtotalHpp, 0);
-      const netProfit = C.calculateTransactionProfit({
+      const lockedItems = await lockCartItemsHpp(db, cart);
+      const addedHpp = lockedItems.reduce((s, i) => s + i.subtotalHpp, 0);
+      const addedProfit = C.calculateTransactionProfit({
         netSales: totals.netAfterDiscount,
-        historicalHpp: totalHpp,
+        historicalHpp: addedHpp,
         commissionAmount: 0,
         otherVariableCosts: 0,
       });
 
-      const { data: saleRow, error: saleErr } = await db
-        .from("sales")
-        .insert([
-          {
-            business_id: biz.id,
-            cashier_id: user.id,
-            invoice_number: invoiceNo,
-            channel: "offline",
-            payment_method: kasirPayment,
-            total_revenue: totals.grandTotal,
-            total_hpp: totalHpp,
-            net_profit: netProfit,
-            cash_received: cashReceived,
-            change_amount: cashChange,
-          },
-        ])
-        .select()
-        .single();
-      if (saleErr) throw saleErr;
+      const existingBill =
+        (activeOpenBillId && activeOpenBillMode === "append"
+          ? getBizTransactions().find((t) => t.id === activeOpenBillId && t.paymentStatus === "unpaid")
+          : null) ||
+        (tableNumber !== "Takeaway"
+          ? getBizTransactions().find((t) => t.tableNumber === tableNumber && t.paymentStatus === "unpaid")
+          : null);
+
+      let targetSaleId = existingBill ? existingBill.id : null;
+      if (existingBill) {
+        const mergedNote = [existingBill.note, note].filter(Boolean).join(" | ");
+        await updateSaleResilient(db, biz.id, existingBill.id, {
+          total_revenue: existingBill.grandTotal + totals.grandTotal,
+          total_hpp: (existingBill.totalHpp || 0) + addedHpp,
+          net_profit: (existingBill.profit || 0) + addedProfit,
+          order_status: "preparing",
+          note: mergedNote,
+        });
+        saveSaleMeta(biz.id, existingBill.id, {
+          subtotal: (existingBill.subtotal || 0) + totals.subtotal,
+          discount: (existingBill.discount || 0) + totals.discount,
+          pbjt_rate: totals.pbjtRatePercent || existingBill.pbjtRate || 0,
+          pbjt_amount: (existingBill.pbjtAmount || 0) + totals.pbjtAmount,
+        });
+      } else {
+        const invoiceNo = generateNextInvoiceNumber();
+        const saleRow = await insertSaleResilient(db, biz.id, {
+          business_id: biz.id,
+          cashier_id: user.id,
+          invoice_number: invoiceNo,
+          channel: "offline",
+          table_number: tableNumber,
+          payment_status: "unpaid",
+          order_status: "preparing",
+          payment_method: "Tunai",
+          total_revenue: totals.grandTotal,
+          total_hpp: addedHpp,
+          net_profit: addedProfit,
+          cash_received: 0,
+          change_amount: 0,
+          note,
+        });
+        targetSaleId = saleRow.id;
+        saveSaleMeta(biz.id, saleRow.id, {
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          pbjt_rate: totals.pbjtRatePercent,
+          pbjt_amount: totals.pbjtAmount,
+        });
+      }
 
       const saleItemRows = lockedItems.map((i) => ({
         business_id: biz.id,
-        sale_id: saleRow.id,
+        sale_id: targetSaleId,
         product_id: i.productId,
         product_name: i.name,
         qty: i.qty,
@@ -2552,14 +3202,403 @@
       const { error: itemsErr } = await db.from("sale_items").insert(saleItemRows);
       if (itemsErr) throw itemsErr;
 
+      cart = [];
+      activeOpenBillId = null;
+      activeOpenBillMode = null;
+      updateAppendBanner();
+      const noteEl = document.getElementById("kasirOrderNote");
+      if (noteEl) noteEl.value = "";
+      const discEl = document.getElementById("kasirDiscountInput");
+      if (discEl) discEl.value = "0";
+      const discPctEl = document.getElementById("kasirDiscountPercentInput");
+      if (discPctEl) discPctEl.value = "0";
+
+      await syncBusinessDataFromSupabase();
+      renderCart();
+      renderKasirHistory();
+      renderActiveTablesAndKitchen();
+      switchKasirWorkspaceTab("tables");
+    } catch (err) {
+      console.error("Gagal menyimpan Open Bill:", err);
+      if (errBox) {
+        errBox.textContent = `Gagal menyimpan Open Bill: ${err.message || err}`;
+        errBox.classList.remove("hidden");
+      }
+    } finally {
+      isSubmittingCheckout = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Simpan Open Bill";
+      }
+    }
+  }
+
+  async function toggleOrderKitchenStatus(saleId, nextStatus) {
+    const biz = getCurrentBusiness();
+    if (!biz) return;
+    try {
+      const db = getDb();
+      await updateSaleResilient(db, biz.id, saleId, { order_status: nextStatus });
+      const targetTrx = runtime.transactions.find((t) => t.id === saleId);
+      if (targetTrx) targetTrx.orderStatus = nextStatus;
+      renderActiveTablesAndKitchen();
+      await syncBusinessDataFromSupabase();
+      renderActiveTablesAndKitchen();
+    } catch (err) {
+      console.error("Gagal mengubah status dapur:", err);
+      alert(`Gagal memperbarui status dapur: ${err.message || err}`);
+    }
+  }
+
+  function loadOpenBillToCartForAppend(saleId) {
+    const bill = getBizTransactions().find((t) => t.id === saleId && t.paymentStatus === "unpaid");
+    if (!bill) return;
+    activeOpenBillId = saleId;
+    activeOpenBillMode = "append";
+    const tableSel = document.getElementById("kasirTableSelect");
+    if (tableSel) tableSel.value = bill.tableNumber || "Takeaway";
+    cart = [];
+    renderCart();
+    updateAppendBanner();
+    switchKasirWorkspaceTab("pos");
+    goToKasirStep("cart");
+  }
+
+  function openSettleBillModal(saleId) {
+    const bill = getBizTransactions().find((t) => t.id === saleId && t.paymentStatus === "unpaid");
+    if (!bill) return;
+    activeOpenBillId = saleId;
+    activeOpenBillMode = "settle";
+    const tableSel = document.getElementById("kasirTableSelect");
+    if (tableSel) tableSel.value = bill.tableNumber || "Takeaway";
+    switchKasirWorkspaceTab("pos");
+    goToKasirStep("method");
+  }
+
+  let activeTablesFilter = "all";
+
+  function setActiveTablesFilter(filter, btn) {
+    activeTablesFilter = filter || "all";
+    document.querySelectorAll(".tables-filter-chip").forEach((el) => {
+      el.className =
+        "tables-filter-chip min-h-[34px] px-3.5 py-1 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 cursor-pointer netto-transition";
+    });
+    if (btn) {
+      btn.className =
+        "tables-filter-chip min-h-[34px] px-3.5 py-1 rounded-full text-xs font-bold bg-[#142B50] text-white shrink-0 cursor-pointer netto-transition";
+    }
+    renderActiveTablesAndKitchen();
+  }
+
+  function selectTableAndStartOrder(tableName) {
+    const sel = document.getElementById("kasirTableSelect");
+    if (sel) sel.value = tableName || "Takeaway";
+    activeOpenBillId = null;
+    activeOpenBillMode = null;
+    updateAppendBanner();
+    switchKasirWorkspaceTab("pos");
+    goToKasirStep("cart");
+  }
+
+  async function refreshKasirTablesFromSupabase() {
+    await syncBusinessDataFromSupabase();
+    renderActiveTablesAndKitchen();
+    renderKasirHistory();
+  }
+
+  function renderActiveTablesAndKitchen() {
+    const listEl = document.getElementById("activeTablesList");
+    const badgeEl = document.getElementById("kasirActiveTablesBadge");
+    const gridEl = document.getElementById("kasirTableGridMap");
+    const allActive = getBizTransactions().filter(
+      (t) => t.paymentStatus === "unpaid" || t.orderStatus === "preparing"
+    );
+    const unpaidBills = allActive.filter((t) => t.paymentStatus === "unpaid");
+    const kitchenQueue = allActive.filter((t) => t.orderStatus === "preparing");
+    const openBillSum = unpaidBills.reduce((s, t) => s + (Number(t.grandTotal) || 0), 0);
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setTxt("tablesOccupiedCount", `${unpaidBills.length} Meja`);
+    setTxt("kitchenQueueCount", `${kitchenQueue.length} Pesanan`);
+    setTxt("openBillTotalAmount", formatRpCompact(openBillSum));
+
+    if (badgeEl) {
+      badgeEl.textContent = String(allActive.length);
+      badgeEl.classList.toggle("hidden", allActive.length === 0);
+    }
+
+    if (gridEl) {
+      const tableNames = ["Takeaway", ...Array.from({ length: 15 }, (_, idx) => `Meja ${String(idx + 1).padStart(2, "0")}`)];
+      gridEl.innerHTML = tableNames
+        .map((tbl) => {
+          const activeOnTable = allActive.find((t) => t.tableNumber === tbl);
+          if (!activeOnTable) {
+            return `
+              <button type="button" onclick="selectTableAndStartOrder('${tbl}')"
+                class="p-2 rounded-xl border border-[#E6EAF1] bg-[#F8FAFC] hover:border-[#142B50] text-left cursor-pointer netto-transition">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-extrabold text-[#142B50] truncate">${escapeHtml(tbl)}</span>
+                  <span class="w-2 h-2 rounded-full bg-[#16A36A] shrink-0"></span>
+                </div>
+                <p class="text-[10px] text-[#64748B] mt-0.5">Kosong</p>
+              </button>`;
+          }
+          const isUnpaid = activeOnTable.paymentStatus === "unpaid";
+          const isPrep = activeOnTable.orderStatus === "preparing";
+          return `
+            <button type="button" onclick="${isUnpaid ? `openSettleBillModal('${activeOnTable.id}')` : `toggleOrderKitchenStatus('${activeOnTable.id}', 'served')`}"
+              class="p-2 rounded-xl border-2 ${isUnpaid ? "border-[#DC2626]/40 bg-[#FEF2F2]" : "border-[#F0A522]/50 bg-[#FEF3C7]/40"} text-left cursor-pointer netto-transition">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-extrabold text-[#142B50] truncate">${escapeHtml(tbl)}</span>
+                <span class="w-2 h-2 rounded-full ${isUnpaid ? "bg-[#DC2626]" : "bg-[#F0A522]"} shrink-0"></span>
+              </div>
+              <p class="text-[10px] font-bold ${isUnpaid ? "text-[#DC2626]" : "text-[#B45309]"} tabular-nums truncate mt-0.5">
+                ${isUnpaid ? formatRpCompact(activeOnTable.grandTotal) : isPrep ? "Diproses" : "Siap"}
+              </p>
+            </button>`;
+        })
+        .join("");
+    }
+
+    if (!listEl) return;
+    const activeOrders = allActive.filter((t) => {
+      if (activeTablesFilter === "preparing") return t.orderStatus === "preparing";
+      if (activeTablesFilter === "unpaid") return t.paymentStatus === "unpaid";
+      return true;
+    });
+
+    if (activeOrders.length === 0) {
+      listEl.innerHTML = `
+        <div class="netto-card p-8 text-center space-y-2">
+          <p class="text-sm font-bold text-[#142B50]">Belum ada meja aktif atau antrean dapur</p>
+          <p class="text-xs text-[#64748B]">Pesanan dengan tombol <strong>Simpan Open Bill</strong> akan muncul di sini hingga selesai diantar dan dilunasi.</p>
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = activeOrders
+      .map((t) => {
+        const isUnpaid = t.paymentStatus === "unpaid";
+        const isPrep = t.orderStatus === "preparing";
+        const nextStatus = isPrep ? "served" : "preparing";
+        const itemsHtml = (t.items || [])
+          .map(
+            (i) =>
+              `<div class="flex items-center justify-between text-xs py-1">
+                <span class="font-semibold text-[#0F172A]">${i.qty}x ${escapeHtml(i.name)}</span>
+                <span class="text-[#64748B] tabular-nums">${formatRpCompact(i.subtotalPrice)}</span>
+              </div>`
+          )
+          .join("");
+        return `
+          <div class="netto-card p-4 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg bg-[#142B50] text-white text-xs font-extrabold">${escapeHtml(t.tableNumber)}</span>
+                  <span class="text-xs font-bold text-[#64748B] tabular-nums">${escapeHtml(t.invoiceNo)}</span>
+                </div>
+                <p class="text-[11px] text-[#64748B] mt-1">Kasir: ${escapeHtml(t.cashierName)} &bull; ${new Date(t.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${isPrep ? "bg-[#FEF3C7] text-[#B45309]" : "bg-[#DCFCE7] text-[#16A36A]"}">
+                  ${isPrep ? "Diproses Dapur" : "Sudah Diantar"}
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${isUnpaid ? "bg-[#FEE2E2] text-[#DC2626]" : "bg-[#E0E7FF] text-[#1D3178]"}">
+                  ${isUnpaid ? "Belum Bayar" : "Lunas"}
+                </span>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] p-3 divide-y divide-[#E6EAF1]">
+              ${itemsHtml || `<p class="text-xs text-[#64748B]">Tidak ada rincian item.</p>`}
+            </div>
+
+            ${
+              t.note
+                ? `<p class="text-[11px] text-[#92400E] bg-[#FEF3C7]/60 rounded-lg px-2.5 py-1.5"><strong>Catatan:</strong> ${escapeHtml(t.note)}</p>`
+                : ""
+            }
+
+            <div class="flex items-center justify-between pt-1 border-t border-[#E6EAF1]">
+              <span class="text-xs font-semibold text-[#64748B]">Total Tagihan</span>
+              <span class="text-base font-extrabold text-[#142B50] tabular-nums">${formatRpCompact(t.grandTotal)}</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="printKitchenTicketBt('${t.id}')"
+                class="py-2 px-3 rounded-xl bg-[#142B50] hover:bg-[#0F2240] text-white text-xs font-bold cursor-pointer netto-transition inline-flex items-center gap-1">
+                <i data-lucide="bluetooth" class="w-3.5 h-3.5"></i>
+                <span>Cetak Dapur (BT)</span>
+              </button>
+              <button type="button" onclick="printKitchenTicket('${t.id}')"
+                class="py-2 px-3 rounded-xl border border-[#E6EAF1] bg-[#F8FAFC] hover:bg-[#E6EAF1] text-xs font-bold text-[#142B50] cursor-pointer netto-transition inline-flex items-center gap-1">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                <span>Cetak 58mm</span>
+              </button>
+              <button type="button" onclick="toggleOrderKitchenStatus('${t.id}', '${nextStatus}')"
+                class="flex-1 min-w-[130px] py-2 px-3 rounded-xl border border-[#E6EAF1] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-[#142B50] cursor-pointer netto-transition">
+                ${isPrep ? "Tandai Sudah Diantar" : "Kembalikan ke Diproses"}
+              </button>
+              ${
+                isUnpaid
+                  ? `<button type="button" onclick="loadOpenBillToCartForAppend('${t.id}')"
+                      class="py-2 px-3 rounded-xl bg-[#E0E7FF] hover:bg-[#C7D2FE] text-xs font-bold text-[#1D3178] cursor-pointer netto-transition">
+                      + Tambah Menu
+                    </button>
+                    <button type="button" onclick="openSettleBillModal('${t.id}')"
+                      class="py-2 px-4 rounded-xl bg-[#F0A522] hover:bg-[#DC9214] text-xs font-extrabold text-[#142B50] cursor-pointer netto-transition">
+                      Bayar / Lunasi
+                    </button>`
+                  : ""
+              }
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function completeCheckout() {
+    if (isSubmittingCheckout) return;
+    const user = getCurrentUser();
+    const biz = getCurrentBusiness();
+    if (!user || !biz) return;
+
+    const errBox = document.getElementById("kasirCheckoutError");
+    const isSettling = Boolean(activeOpenBillId && activeOpenBillMode === "settle");
+    const settlingBill = isSettling ? getBizTransactions().find((t) => t.id === activeOpenBillId) : null;
+    const totals = settlingBill
+      ? { subtotal: settlingBill.subtotal, discount: settlingBill.discount, pbjtRatePercent: 0, pbjtAmount: 0, netAfterDiscount: settlingBill.subtotal, grandTotal: settlingBill.grandTotal }
+      : getKasirTotals();
+
+    if (!settlingBill && cart.length === 0) {
+      if (errBox) {
+        errBox.textContent = "Keranjang masih kosong. Tambahkan produk terlebih dahulu.";
+        errBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    let cashReceived = totals.grandTotal;
+    let cashChange = 0;
+    if (kasirPayment === "Tunai") {
+      cashReceived = parseIdNumber(document.getElementById("kasirCashReceived")?.value);
+      if (cashReceived < totals.grandTotal) {
+        if (errBox) {
+          errBox.textContent = "Uang diterima tidak boleh kurang dari total pembayaran.";
+          errBox.classList.remove("hidden");
+        }
+        return;
+      }
+      cashChange = cashReceived - totals.grandTotal;
+    }
+    if (errBox) errBox.classList.add("hidden");
+
+    const now = new Date();
+    const tableNumber = settlingBill ? settlingBill.tableNumber : document.getElementById("kasirTableSelect")?.value || "Takeaway";
+    const paymentRef = (document.getElementById("kasirPaymentRef")?.value || "").trim();
+    const senderBank = (document.getElementById("kasirSenderBank")?.value || "").trim();
+    const invoiceNo = settlingBill ? settlingBill.invoiceNo : generateNextInvoiceNumber();
+    const note = settlingBill ? settlingBill.note : (document.getElementById("kasirOrderNote")?.value || "").trim();
+
+    if (!settlingBill && getBizTransactions().some((t) => t.invoiceNo === invoiceNo)) {
+      if (errBox) {
+        errBox.textContent = `Nomor transaksi ${invoiceNo} sudah tersimpan. Muat ulang riwayat untuk melanjutkan.`;
+        errBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const checkoutBtn = document.getElementById("btnCompleteCheckout");
+    isSubmittingCheckout = true;
+    if (checkoutBtn) {
+      checkoutBtn.disabled = true;
+      checkoutBtn.textContent = "Memproses...";
+    }
+
+    try {
+      const db = getDb();
+      let finalSaleId = settlingBill ? settlingBill.id : null;
+      let finalCreatedAt = settlingBill ? settlingBill.createdAt : now.toISOString();
+      let lockedItems = settlingBill ? settlingBill.items : [];
+
+      if (settlingBill) {
+        await updateSaleResilient(db, biz.id, settlingBill.id, {
+          payment_status: "paid",
+          payment_method: kasirPayment,
+          cash_received: cashReceived,
+          change_amount: cashChange,
+          payment_ref: paymentRef,
+        });
+        saveSaleMeta(biz.id, settlingBill.id, { sender_bank: senderBank });
+      } else {
+        lockedItems = await lockCartItemsHpp(db, cart);
+        const totalHpp = lockedItems.reduce((s, i) => s + i.subtotalHpp, 0);
+        const netProfit = C.calculateTransactionProfit({
+          netSales: totals.netAfterDiscount,
+          historicalHpp: totalHpp,
+          commissionAmount: 0,
+          otherVariableCosts: 0,
+        });
+
+        const saleRow = await insertSaleResilient(db, biz.id, {
+          business_id: biz.id,
+          cashier_id: user.id,
+          invoice_number: invoiceNo,
+          channel: "offline",
+          table_number: tableNumber,
+          payment_status: "paid",
+          order_status: "served",
+          payment_method: kasirPayment,
+          total_revenue: totals.grandTotal,
+          total_hpp: totalHpp,
+          net_profit: netProfit,
+          cash_received: cashReceived,
+          change_amount: cashChange,
+          note,
+          payment_ref: paymentRef,
+        });
+        finalSaleId = saleRow.id;
+        finalCreatedAt = saleRow.created_at || finalCreatedAt;
+        saveSaleMeta(biz.id, saleRow.id, {
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          pbjt_rate: totals.pbjtRatePercent,
+          pbjt_amount: totals.pbjtAmount,
+          sender_bank: senderBank,
+        });
+
+        const saleItemRows = lockedItems.map((i) => ({
+          business_id: biz.id,
+          sale_id: saleRow.id,
+          product_id: i.productId,
+          product_name: i.name,
+          qty: i.qty,
+          unit_price: i.unitPrice,
+          locked_unit_hpp: i.lockedUnitHpp,
+          subtotal_revenue: i.subtotalPrice,
+          subtotal_profit: i.subtotalPrice - i.subtotalHpp,
+        }));
+        const { error: itemsErr } = await db.from("sale_items").insert(saleItemRows);
+        if (itemsErr) throw itemsErr;
+      }
+
       const trxObj = {
-        id: saleRow.id,
+        id: finalSaleId,
         businessId: biz.id,
         invoiceNo,
         cashierId: user.id,
         cashierName: user.name,
         channel: "Offline",
+        tableNumber,
+        paymentStatus: "paid",
+        orderStatus: settlingBill ? settlingBill.orderStatus : "served",
         paymentMethod: kasirPayment,
+        paymentRef,
+        senderBank,
         items: lockedItems,
         subtotal: totals.subtotal,
         discount: totals.discount,
@@ -2569,15 +3608,26 @@
         cashReceived,
         cashChange,
         note,
-        createdAt: saleRow.created_at || now.toISOString(),
+        createdAt: finalCreatedAt,
       };
 
       lastCompletedTransaction = trxObj;
+      cart = [];
+      activeOpenBillId = null;
+      activeOpenBillMode = null;
+      updateAppendBanner();
+      const refInput = document.getElementById("kasirPaymentRef");
+      if (refInput) refInput.value = "";
+      const bankInput = document.getElementById("kasirSenderBank");
+      if (bankInput) bankInput.value = "";
+      stopQrisCountdown();
       populateReceiptFromTransaction(trxObj);
       document.getElementById("kasirSuccessInvoice").textContent = invoiceNo;
 
       await syncBusinessDataFromSupabase();
+      renderCart();
       renderKasirHistory();
+      renderActiveTablesAndKitchen();
       renderDashboard();
       renderKasirDashboard();
       goToKasirStep("success");
@@ -2587,21 +3637,38 @@
         errBox.textContent = `Gagal menyimpan transaksi ke Supabase: ${err.message || err}`;
         errBox.classList.remove("hidden");
       }
+    } finally {
+      isSubmittingCheckout = false;
+      if (checkoutBtn) {
+        checkoutBtn.disabled = false;
+        checkoutBtn.textContent = "Konfirmasi & Selesaikan";
+      }
     }
   }
 
   function populateReceiptFromTransaction(trx) {
     if (!trx) return;
     const biz = getCurrentBusiness();
+    const qrisCfg = getBizQrisSettings();
     const setTxt = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.textContent = val;
     };
 
+    setTxt("receiptBizName", (biz ? biz.name : "NETTO POS").toUpperCase());
+    setTxt("receiptBizAddress", biz?.address || "-");
+    setTxt("receiptBizPhone", biz?.phone || "-");
     setTxt("receiptInvoiceNo", trx.invoiceNo);
     const d = new Date(trx.createdAt);
     setTxt("receiptTime", d.toLocaleDateString("id-ID") + " " + d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
     setTxt("receiptCashier", trx.cashierName);
+    setTxt("receiptTableNo", trx.tableNumber || "Takeaway");
+    const isUnpaid = trx.paymentStatus === "unpaid";
+    const statusEl = document.getElementById("receiptStatusBadge");
+    if (statusEl) {
+      statusEl.textContent = isUnpaid ? "BELUM BAYAR" : "LUNAS";
+      statusEl.className = `font-extrabold uppercase ${isUnpaid ? "text-[#DC2626]" : "text-[#16A36A]"}`;
+    }
     setTxt("receiptMethod", trx.paymentMethod === "Tunai" ? "TUNAI (CASH)" : trx.paymentMethod.toUpperCase());
 
     const itemsEl = document.getElementById("receiptItemsList");
@@ -2637,13 +3704,30 @@
     setTxt("receiptTotal", `Rp ${trx.grandTotal.toLocaleString("id-ID")}`);
 
     const cashBlock = document.getElementById("receiptCashBlock");
-    if (cashBlock) {
+    const digitalBlock = document.getElementById("receiptDigitalBlock");
+    if (cashBlock && digitalBlock) {
       if (trx.paymentMethod === "Tunai") {
         cashBlock.classList.remove("hidden");
+        digitalBlock.classList.add("hidden");
         setTxt("receiptCashReceived", `Rp ${trx.cashReceived.toLocaleString("id-ID")}`);
         setTxt("receiptCashChange", `Rp ${trx.cashChange.toLocaleString("id-ID")}`);
-      } else {
+      } else if (trx.paymentMethod === "QRIS") {
         cashBlock.classList.add("hidden");
+        digitalBlock.classList.remove("hidden");
+        digitalBlock.innerHTML = `
+          <div class="flex justify-between"><span class="text-[#475569]">Issuer</span><span class="font-bold text-[#142B50]">QRIS Nasional</span></div>
+          <div class="flex justify-between"><span class="text-[#475569]">NMID</span><span class="font-semibold tabular-nums">${escapeHtml(qrisCfg.codeText || "-")}</span></div>
+          <div class="flex justify-between"><span class="text-[#475569]">Ref / RRN</span><span class="font-bold tabular-nums">${escapeHtml(trx.paymentRef || "-")}</span></div>
+          <div class="flex justify-between"><span class="text-[#475569]">Verifikasi</span><span class="font-extrabold text-[#16A36A]">TERVERIFIKASI</span></div>`;
+      } else {
+        const bankCfg = getBizBankSettings();
+        cashBlock.classList.add("hidden");
+        digitalBlock.classList.remove("hidden");
+        digitalBlock.innerHTML = `
+          <div class="flex justify-between"><span class="text-[#475569]">Bank Tujuan</span><span class="font-bold text-[#142B50]">${escapeHtml(bankCfg.bankName)} ${escapeHtml(bankCfg.accountNumber || "-")}</span></div>
+          <div class="flex justify-between"><span class="text-[#475569]">Bank Asal</span><span class="font-semibold">${escapeHtml(trx.senderBank || "-")}</span></div>
+          <div class="flex justify-between"><span class="text-[#475569]">No. Referensi</span><span class="font-bold tabular-nums">${escapeHtml(trx.paymentRef || "-")}</span></div>
+          <div class="flex justify-between"><span class="text-[#475569]">Verifikasi</span><span class="font-extrabold text-[#16A36A]">TERVERIFIKASI KASIR</span></div>`;
       }
     }
 
@@ -2652,9 +3736,312 @@
       noteRow.classList.toggle("hidden", !trx.note);
       setTxt("receiptNote", trx.note || "—");
     }
+  }
 
-    const rBizName = document.getElementById("receiptBizName");
-    if (rBizName && biz) rBizName.textContent = biz.name.toUpperCase();
+  function center32(str, width = 32) {
+    const s = String(str || "").slice(0, width);
+    const pad = Math.max(0, Math.floor((width - s.length) / 2));
+    return " ".repeat(pad) + s;
+  }
+
+  function line32(left, right, width = 32) {
+    const l = String(left || "");
+    const r = String(right || "");
+    const spaces = Math.max(1, width - l.length - r.length);
+    return (l + " ".repeat(spaces) + r).slice(0, width);
+  }
+
+  function buildThermalReceiptText(trx) {
+    const biz = getCurrentBusiness();
+    const qrisCfg = getBizQrisSettings();
+    const d = new Date(trx.createdAt);
+    const tgl = `${d.toLocaleDateString("id-ID")} ${d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
+    const itemsTxt = (trx.items || [])
+      .map((i) => {
+        const left = `  ${i.qty}x ${i.unitPrice.toLocaleString("id-ID")}`;
+        const right = i.subtotalPrice.toLocaleString("id-ID");
+        const base = `${i.name}\n${line32(left, right)}`;
+        return i.note ? `${base}\n  Catatan: ${i.note}` : base;
+      })
+      .join("\n");
+
+    const isUnpaid = trx.paymentStatus === "unpaid";
+    const statusLabel = isUnpaid
+      ? "BELUM BAYAR"
+      : trx.paymentMethod === "Tunai"
+        ? "LUNAS (TUNAI)"
+        : trx.paymentMethod === "QRIS"
+          ? "LUNAS (QRIS)"
+          : "LUNAS (TRANSFER)";
+
+    let payFooter = "";
+    if (trx.paymentMethod === "Tunai") {
+      payFooter =
+        `${line32("Tunai", `Rp ${trx.cashReceived.toLocaleString("id-ID")}`)}\n` +
+        `${line32("Kembalian", `Rp ${trx.cashChange.toLocaleString("id-ID")}`)}\n`;
+    } else if (trx.paymentMethod === "QRIS") {
+      payFooter =
+        `${line32("Metode", "QRIS")}\n` +
+        `${line32("Issuer", "QRIS Nasional")}\n` +
+        `${line32("NMID", qrisCfg.codeText || "-")}\n` +
+        `${line32("Ref/RRN", trx.paymentRef || "-")}\n`;
+    } else {
+      const bankCfg = getBizBankSettings();
+      payFooter =
+        `${line32("Bank Tujuan", `${bankCfg.bankName} ${bankCfg.accountNumber || "-"}`)}\n` +
+        `${line32("Bank Asal", trx.senderBank || "-")}\n` +
+        `${line32("No. Ref", trx.paymentRef || "-")}\n` +
+        `${line32("Verifikasi", "TERVERIFIKASI")}\n`;
+    }
+
+    return (
+      `${center32("NETTO POS")}\n` +
+      `${center32((biz ? biz.name : "TOKO USAHA").toUpperCase())}\n` +
+      (biz?.address ? `${center32(biz.address)}\n` : "") +
+      (biz?.phone ? `${center32(`Telp: ${biz.phone}`)}\n` : "") +
+      `--------------------------------\n` +
+      `No. Order : #${trx.invoiceNo}\n` +
+      `Meja      : ${trx.tableNumber || "Takeaway"}\n` +
+      `Status    : ${statusLabel}\n` +
+      `Waktu     : ${tgl}\n` +
+      `Kasir     : ${trx.cashierName}\n` +
+      `--------------------------------\n` +
+      `${line32("MENU", "TOTAL")}\n` +
+      `--------------------------------\n` +
+      `${itemsTxt}\n` +
+      `--------------------------------\n` +
+      `${line32("Subtotal", `Rp ${trx.subtotal.toLocaleString("id-ID")}`)}\n` +
+      `${line32("Diskon", trx.discount > 0 ? `-Rp ${trx.discount.toLocaleString("id-ID")}` : "Rp 0")}\n` +
+      (trx.pbjtAmount > 0 ? `${line32(`PBJT (${trx.pbjtRate}%)`, `Rp ${trx.pbjtAmount.toLocaleString("id-ID")}`)}\n` : "") +
+      `--------------------------------\n` +
+      `${line32("TOTAL", `Rp ${trx.grandTotal.toLocaleString("id-ID")}`)}\n` +
+      payFooter +
+      (trx.note ? `--------------------------------\nCatatan: ${trx.note}\n` : "") +
+      `================================\n` +
+      `${center32("Terima kasih atas kunjungannya")}\n` +
+      `${center32("Harga sudah termasuk")}\n` +
+      `${center32("PBJT sesuai aturan")}`
+    );
+  }
+
+  function buildKitchenTicketText(trx) {
+    const d = new Date(trx.createdAt);
+    const tgl = `${d.toLocaleDateString("id-ID")} ${d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
+    const statusText = trx.orderStatus === "preparing" ? "DIPROSES" : "SUDAH DIANTAR";
+    const totalQty = (trx.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0);
+    const itemsTxt = (trx.items || [])
+      .map((i) => {
+        const line = line32(String(i.name || "").slice(0, 26), `${i.qty}x`);
+        return i.note ? `${line}\n  Catatan: ${i.note}` : line;
+      })
+      .join("\n");
+    return (
+      `================================\n` +
+      `${center32("TIKET DAPUR")}\n` +
+      `--------------------------------\n` +
+      `No. Order : #${trx.invoiceNo}\n` +
+      `Meja      : ${trx.tableNumber || "Takeaway"}\n` +
+      `Status    : ${statusText}\n` +
+      `Waktu     : ${tgl}\n` +
+      `Kasir     : ${trx.cashierName}\n` +
+      `--------------------------------\n` +
+      `${line32("MENU", "QTY")}\n` +
+      `--------------------------------\n` +
+      `${itemsTxt || "-"}\n` +
+      `--------------------------------\n` +
+      `Total Item : ${totalQty} pcs\n` +
+      `Catatan    : ${trx.note || "-"}\n` +
+      `================================\n` +
+      `${center32("*** SEGERA PROSES ***")}`
+    );
+  }
+
+  let btPrinterState = {
+    device: null,
+    characteristic: null,
+    connected: false,
+    name: "",
+  };
+
+  const BT_PRINTER_SERVICES = [
+    "000018f0-0000-1000-8000-00805f9b34fb",
+    "0000ff00-0000-1000-8000-00805f9b34fb",
+    "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+    "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+  ];
+
+  function updateBtPrinterStatusUi() {
+    const label = btPrinterState.connected
+      ? `Printer BT: Terhubung (${btPrinterState.name || "58mm"})`
+      : "Printer BT: Terputus";
+    document.querySelectorAll(".bt-printer-status-text").forEach((el) => {
+      el.textContent = label;
+    });
+    document.querySelectorAll(".bt-printer-status-pill").forEach((el) => {
+      el.className = `bt-printer-status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-bold ${
+        btPrinterState.connected ? "bg-[#DCFCE7] text-[#16A36A]" : "bg-[#F1F5F9] text-[#64748B]"
+      }`;
+    });
+  }
+
+  async function connectBluetoothPrinter() {
+    if (!navigator.bluetooth) {
+      alert("Perangkat/browser ini tidak mendukung Web Bluetooth. Sistem akan otomatis memakai cetak browser (58mm).");
+      return false;
+    }
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: BT_PRINTER_SERVICES,
+      });
+      device.addEventListener("gattserverdisconnected", () => {
+        btPrinterState.connected = false;
+        btPrinterState.characteristic = null;
+        updateBtPrinterStatusUi();
+      });
+      const server = await device.gatt.connect();
+      const services = await server.getPrimaryServices();
+      let writableChar = null;
+      for (const svc of services) {
+        const chars = await svc.getCharacteristics();
+        for (const ch of chars) {
+          if (ch.properties.writeWithoutResponse || ch.properties.write) {
+            writableChar = ch;
+            break;
+          }
+        }
+        if (writableChar) break;
+      }
+      if (!writableChar) throw new Error("Karakteristik tulis ESC/POS tidak ditemukan pada printer.");
+      btPrinterState = {
+        device,
+        characteristic: writableChar,
+        connected: true,
+        name: device.name || "Thermal 58mm",
+      };
+      updateBtPrinterStatusUi();
+      return true;
+    } catch (err) {
+      console.warn("Koneksi Bluetooth printer gagal/dibatalkan:", err);
+      btPrinterState.connected = false;
+      updateBtPrinterStatusUi();
+      return false;
+    }
+  }
+
+  function encodeEscPosBytes({ headerTitle, largeHighlight, bodyText }) {
+    const encoder = new TextEncoder();
+    const parts = [];
+    const push = (arr) => parts.push(new Uint8Array(arr));
+    const pushText = (txt) => parts.push(encoder.encode(String(txt || "").replace(/[^\x09\x0A\x0D\x20-\x7E]/g, " ")));
+
+    // ESC @ (Init printer)
+    push([0x1b, 0x40]);
+    if (headerTitle) {
+      // Align center + Bold ON + Double size
+      push([0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01, 0x1d, 0x21, 0x11]);
+      pushText(`${headerTitle}\n`);
+      // Reset size & Bold OFF
+      push([0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00]);
+    }
+    if (largeHighlight) {
+      push([0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]);
+      pushText(`${largeHighlight}\n`);
+      push([0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00]);
+    }
+    // Align left + body
+    push([0x1b, 0x61, 0x00]);
+    pushText(`${bodyText}\n\n\n\n`);
+    // Cut paper (if supported)
+    push([0x1d, 0x56, 0x00]);
+
+    const totalLen = parts.reduce((s, p) => s + p.length, 0);
+    const out = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const p of parts) {
+      out.set(p, offset);
+      offset += p.length;
+    }
+    return out;
+  }
+
+  async function writeEscPosChunks(bytes) {
+    const ch = btPrinterState.characteristic;
+    if (!ch) throw new Error("Printer Bluetooth belum terhubung.");
+    const CHUNK = 100;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const slice = bytes.slice(i, i + CHUNK);
+      if (ch.properties.writeWithoutResponse && typeof ch.writeValueWithoutResponse === "function") {
+        await ch.writeValueWithoutResponse(slice);
+      } else {
+        await ch.writeValue(slice);
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+
+  async function printWithBluetoothOrFallback({ headerTitle, largeHighlight, bodyText }, allowAutoPair = false) {
+    if (navigator.bluetooth) {
+      if (!btPrinterState.connected && allowAutoPair) {
+        await connectBluetoothPrinter();
+      }
+      if (btPrinterState.connected && btPrinterState.characteristic) {
+        try {
+          const bytes = encodeEscPosBytes({ headerTitle, largeHighlight, bodyText });
+          await writeEscPosChunks(bytes);
+          return;
+        } catch (err) {
+          console.warn("Cetak Bluetooth gagal, beralih ke window.print():", err);
+          btPrinterState.connected = false;
+          updateBtPrinterStatusUi();
+        }
+      }
+    }
+    printThermalText(bodyText);
+  }
+
+  function printThermalText(text) {
+    const area = document.getElementById("receipt-print-area");
+    if (!area) return;
+    area.classList.remove("hidden");
+    area.innerHTML = `<pre>${escapeHtml(text)}</pre>`;
+    setTimeout(() => window.print(), 30);
+  }
+
+  function printCurrentReceipt() {
+    if (!lastCompletedTransaction) {
+      alert("Belum ada struk transaksi untuk dicetak.");
+      return;
+    }
+    const text = buildThermalReceiptText(lastCompletedTransaction);
+    if (btPrinterState.connected) {
+      const biz = getCurrentBusiness();
+      printWithBluetoothOrFallback(
+        { headerTitle: (biz ? biz.name : "NETTO POS").toUpperCase(), bodyText: text },
+        false
+      );
+      return;
+    }
+    printThermalText(text);
+  }
+
+  function printKitchenTicket(saleId) {
+    const trx = getBizTransactions().find((t) => t.id === saleId);
+    if (!trx) return;
+    printThermalText(buildKitchenTicketText(trx));
+  }
+
+  function printKitchenTicketBt(saleId) {
+    const trx = getBizTransactions().find((t) => t.id === saleId);
+    if (!trx) return;
+    printWithBluetoothOrFallback(
+      {
+        headerTitle: "TIKET DAPUR",
+        largeHighlight: `MEJA: ${trx.tableNumber || "Takeaway"}`,
+        bodyText: buildKitchenTicketText(trx),
+      },
+      true
+    );
   }
 
   function copyReceiptText() {
@@ -2663,38 +4050,7 @@
       alert("Belum ada struk transaksi.");
       return;
     }
-    const biz = getCurrentBusiness();
-    const d = new Date(trx.createdAt);
-    const tgl = d.toLocaleDateString("id-ID") + " " + d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    const itemsTxt = trx.items
-      .map((i) => `${i.name} (${i.qty}x)\n  ${i.qty} x ${i.unitPrice.toLocaleString("id-ID")}  ->  ${i.subtotalPrice.toLocaleString("id-ID")}`)
-      .join("\n");
-    const cashTxt =
-      trx.paymentMethod === "Tunai"
-        ? `--------------------------------\nTUNAI DITERIMA : Rp ${trx.cashReceived.toLocaleString("id-ID")}\nKEMBALIAN      : Rp ${trx.cashChange.toLocaleString("id-ID")}\n`
-        : "";
-    const text =
-      `================================\n` +
-      `  ${(biz ? biz.name : "NETTO POS").toUpperCase()}\n` +
-      `================================\n` +
-      `No. Struk : ${trx.invoiceNo}\n` +
-      `Tanggal   : ${tgl}\n` +
-      `Kasir     : ${trx.cashierName}\n` +
-      `Metode    : ${trx.paymentMethod}\n` +
-      `--------------------------------\n` +
-      `${itemsTxt}\n` +
-      `--------------------------------\n` +
-      `Subtotal  : ${trx.subtotal.toLocaleString("id-ID")}\n` +
-      `Diskon    : ${trx.discount > 0 ? "-" + trx.discount.toLocaleString("id-ID") : "0"}\n` +
-      (trx.pbjtAmount > 0 ? `PBJT (${trx.pbjtRate}%) : ${trx.pbjtAmount.toLocaleString("id-ID")}\n` : "") +
-      `--------------------------------\n` +
-      `TOTAL TAGIHAN : Rp ${trx.grandTotal.toLocaleString("id-ID")}\n` +
-      cashTxt +
-      `--------------------------------\n` +
-      `  Terima Kasih Atas Kunjungan\n` +
-      `  Barang yang sudah dibeli\n` +
-      `  tidak dapat ditukar/kembali\n` +
-      `================================`;
+    const text = buildThermalReceiptText(trx);
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
     alert(`Struk ${trx.invoiceNo} berhasil disalin:\n\n${text}`);
   }
@@ -2702,11 +4058,87 @@
   function startNewKasirTransaction() {
     cart = [];
     const disc = document.getElementById("kasirDiscountInput");
-    if (disc) disc.value = 0;
+    if (disc) disc.value = "0";
+    const discPct = document.getElementById("kasirDiscountPercentInput");
+    if (discPct) discPct.value = "0";
     const note = document.getElementById("kasirOrderNote");
     if (note) note.value = "";
     renderCart();
     goToKasirStep("cart");
+  }
+
+  const TRX_DELETE_LIMIT_MS = 5 * 60 * 1000;
+  let deletingTransactionId = null;
+
+  function canDeleteTransaction(trx) {
+    if (!trx || !trx.createdAt) return false;
+    const createdMs = new Date(trx.createdAt).getTime();
+    if (!Number.isFinite(createdMs)) return false;
+    const diff = Date.now() - createdMs;
+    return diff >= 0 && diff <= TRX_DELETE_LIMIT_MS;
+  }
+
+  function deleteTransaction(id) {
+    const trx = getBizTransactions().find((t) => t.id === id);
+    if (!trx) return;
+    deletingTransactionId = id;
+    const invEl = document.getElementById("deleteTrxInvoice");
+    if (invEl) invEl.textContent = trx.invoiceNo || "-";
+    const errBox = document.getElementById("deleteTrxError");
+    const errText = document.getElementById("deleteTrxErrorText");
+    if (!canDeleteTransaction(trx)) {
+      if (errText) errText.textContent = "Transaksi sudah melewati batas waktu 5 menit dan tidak dapat dihapus.";
+      if (errBox) errBox.classList.remove("hidden");
+    } else if (errBox) {
+      errBox.classList.add("hidden");
+    }
+    document.getElementById("modalDeleteTransaction")?.classList.remove("hidden");
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeDeleteTransactionModal() {
+    deletingTransactionId = null;
+    document.getElementById("modalDeleteTransaction")?.classList.add("hidden");
+  }
+
+  async function confirmDeleteTransaction() {
+    const biz = getCurrentBusiness();
+    const trx = getBizTransactions().find((t) => t.id === deletingTransactionId);
+    if (!biz || !trx) return;
+    const errBox = document.getElementById("deleteTrxError");
+    const errText = document.getElementById("deleteTrxErrorText");
+    if (!canDeleteTransaction(trx)) {
+      if (errText) errText.textContent = "Batas waktu 5 menit telah habis. Transaksi ini sudah terkunci dan tidak dapat dihapus.";
+      if (errBox) errBox.classList.remove("hidden");
+      renderKasirHistory();
+      return;
+    }
+
+    const btn = document.getElementById("btnConfirmDeleteTrx");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Menghapus...";
+    }
+    try {
+      const db = getDb();
+      const { error } = await db.from("sales").delete().eq("id", trx.id).eq("business_id", biz.id);
+      if (error) throw error;
+      closeDeleteTransactionModal();
+      await syncBusinessDataFromSupabase();
+      renderKasirHistory();
+      renderDashboard();
+      renderKasirDashboard();
+      updateLaporanFilters();
+    } catch (err) {
+      console.error("Gagal menghapus transaksi:", err);
+      if (errText) errText.textContent = `Gagal menghapus transaksi: ${err.message || err}`;
+      if (errBox) errBox.classList.remove("hidden");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Ya, Hapus";
+      }
+    }
   }
 
   function renderKasirHistory() {
@@ -2723,16 +4155,28 @@
 
     list.innerHTML = trxs
       .slice(0, 10)
-      .map(
-        (t) => `
-        <div class="py-2 flex items-center justify-between gap-2">
-          <div>
-            <p class="font-bold text-[#142B50] tabular-nums">${escapeHtml(t.invoiceNo)}</p>
-            <p class="text-[10.5px] text-[#64748B]">Offline &bull; ${escapeHtml(t.paymentMethod)} &bull; ${escapeHtml(t.cashierName)}</p>
+      .map((t) => {
+        const allowDel = canDeleteTransaction(t);
+        const timeStr = t.createdAt
+          ? new Date(t.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+          : "";
+        return `
+        <div class="py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="font-bold text-[#142B50] tabular-nums">${escapeHtml(t.invoiceNo)} <span class="text-[10px] font-semibold text-[#64748B]">&bull; ${escapeHtml(t.tableNumber || "Takeaway")}</span></p>
+            <p class="text-[10.5px] text-[#64748B]">${t.paymentStatus === "unpaid" ? '<span class="text-[#DC2626] font-bold">Open Bill</span>' : escapeHtml(t.paymentMethod)} &bull; ${escapeHtml(t.cashierName)}${timeStr ? ` &bull; ${timeStr}` : ""}</p>
           </div>
-          <span class="font-extrabold text-[#142B50] tabular-nums">${formatRpCompact(t.grandTotal)}</span>
-        </div>`
-      )
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-extrabold text-[#142B50] tabular-nums">${formatRpCompact(t.grandTotal)}</span>
+            ${
+              allowDel
+                ? `<button type="button" onclick="deleteTransaction('${t.id}')" title="Hapus transaksi (maks. 5 menit)"
+                    class="px-2 py-1 rounded-lg bg-[#FEE2E2] hover:bg-[#FECACA] text-[10.5px] font-bold text-[#DC2626] cursor-pointer netto-transition">Hapus</button>`
+                : `<span class="text-[10px] font-semibold text-[#94A3B8]">Terkunci</span>`
+            }
+          </div>
+        </div>`;
+      })
       .join("");
   }
 
@@ -2745,7 +4189,7 @@
     if (!user || !biz) return;
 
     const isCashier = normalizeRole(user.role) === "cashier";
-    const trxs = getBizTransactions();
+    const trxs = getPaidBizTransactions();
     const ings = getBizIngredients();
     const totalSales = trxs.reduce((s, t) => s + t.grandTotal, 0);
     const netSales = trxs.reduce((s, t) => s + (t.subtotal - t.discount), 0);
@@ -2849,7 +4293,7 @@
   }
 
   function renderKasirDashboard() {
-    const trxs = getBizTransactions();
+    const trxs = getPaidBizTransactions();
     const total = trxs.reduce((s, t) => s + t.grandTotal, 0);
     const setTxt = (id, val) => {
       const el = document.getElementById(id);
@@ -2929,7 +4373,7 @@
 
   function updateLaporanFilters() {
     const period = document.getElementById("laporanPeriodSelect")?.value || "30 Hari Terakhir";
-    const trxs = getBizTransactions();
+    const trxs = getPaidBizTransactions();
     const omzet = trxs.reduce((s, t) => s + (t.subtotal - t.discount), 0);
     const hpp = trxs.reduce((s, t) => s + t.totalHpp, 0);
     const marginRes = C.calculateMargin(omzet, hpp);
@@ -2989,58 +4433,205 @@
     const biz = getCurrentBusiness();
     const user = getCurrentUser();
     const period = document.getElementById("laporanPeriodSelect")?.value || "30 Hari Terakhir";
-    const trxs = getBizTransactions();
+    const trxs = getPaidBizTransactions();
+    const grossSales = trxs.reduce((s, t) => s + (Number(t.subtotal) || 0), 0);
+    const totalDiscount = trxs.reduce((s, t) => s + (Number(t.discount) || 0), 0);
     const omzet = trxs.reduce((s, t) => s + (t.subtotal - t.discount), 0);
     const hpp = trxs.reduce((s, t) => s + t.totalHpp, 0);
     const marginRes = C.calculateMargin(omzet, hpp);
     const grossProfit = marginRes.profit;
     const taxInfo = C.calculateUmkmTaxRadar({ previousTurnover: omzet });
     const netProfitAfterTax = grossProfit - taxInfo.estimatedPphFinal;
-    const hppPct = omzet > 0 ? ((hpp / omzet) * 100).toFixed(1) : "0.0";
-    const profitPct = marginRes.marginPercentRounded.toFixed(1);
-    const netPct = omzet > 0 ? ((netProfitAfterTax / omzet) * 100).toFixed(1) : "0.0";
+    const profitPct = marginRes.marginPercentRounded.toFixed(1).replace(".", ",");
     const todayStr = new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
     const bizName = biz ? biz.name : "NETTO POS";
-    const bizAddr = biz?.address || "Indonesia";
-    const bizPhone = biz?.phone || "-";
+    const bizAddr = biz?.address || "-";
+    const bizCode = biz?.business_code || "-";
     const signerName = user ? user.name : "Pemilik Usaha";
 
+    const sumByMethod = (method) =>
+      trxs.filter((t) => t.paymentMethod === method).reduce((s, t) => s + (t.subtotal - t.discount), 0);
+    const tunaiTotal = sumByMethod("Tunai");
+    const qrisTotal = sumByMethod("QRIS");
+    const bankTotal = sumByMethod("Transfer Bank");
+    const pctStr = (val) => (omzet > 0 ? ((val / omzet) * 100).toFixed(1).replace(".", ",") : "0,0") + "%";
+
     const reportHtml = `
-      <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #0F172A; padding: 28px 34px; background: #FFFFFF; font-size: 12px; line-height: 1.55;">
-        <div style="text-align: center; border-bottom: 3px double #142B50; padding-bottom: 12px; margin-bottom: 18px;">
-          <h1 style="margin: 0; font-size: 18px; font-weight: 800; color: #142B50;">${escapeHtml(bizName.toUpperCase())}</h1>
-          <p style="margin: 3px 0 0; font-size: 11px; color: #475569;">${escapeHtml(bizAddr)} &bull; Telp: ${escapeHtml(bizPhone)}</p>
+      <div style="width: 720px; max-width: 720px; margin: 0 auto; box-sizing: border-box; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #0F172A; padding: 14px 20px; background: #FFFFFF; font-size: 10px; line-height: 1.35;">
+        <!-- Top Brand Bar -->
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2.5px solid #142B50; padding-bottom: 8px; margin-bottom: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <img src="assets/netto-logo.jpg" alt="NETTO" style="width: 32px; height: 32px; border-radius: 8px; object-fit: cover;" />
+            <div>
+              <div style="font-size: 18px; font-weight: 800; color: #142B50; letter-spacing: -0.5px; line-height: 1;">NETTO<span style="color: #F0A522;">.</span></div>
+              <div style="font-size: 8px; font-weight: 700; color: #475569; letter-spacing: 0.7px; margin-top: 2px;">SMART BUSINESS REPORT</div>
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 10px; font-style: italic; font-weight: 700; color: #142B50;">From Net Costing to Net Profit</div>
+            <div style="height: 2.5px; width: 110px; background: linear-gradient(90deg, #F0A522, #142B50); margin-left: auto; margin-top: 3px; border-radius: 2px;"></div>
+          </div>
         </div>
-        <div style="text-align: center; margin-bottom: 20px;">
-          <h2 style="margin: 0; font-size: 14px; font-weight: 800; color: #142B50; text-transform: uppercase;">LAPORAN LABA RUGI &amp; REKAPITULASI PAJAK USAHA</h2>
-          <p style="margin: 4px 0 0; font-size: 11.5px; font-weight: 600; color: #334155;">Periode: ${escapeHtml(period)}</p>
-          <p style="margin: 2px 0 0; font-size: 10.5px; color: #64748B;">Disajikan dalam Rupiah (IDR) &bull; Tanggal Cetak: ${todayStr}</p>
+
+        <!-- Nama Toko & Judul Laporan -->
+        <div style="text-align: center; margin-bottom: 10px;">
+          <div style="font-size: 12px; font-weight: 800; color: #F0A522; text-transform: uppercase; letter-spacing: 0.6px;">${escapeHtml(bizName)}</div>
+          <h1 style="margin: 1px 0 0; font-size: 18px; font-weight: 800; color: #142B50; letter-spacing: 0.4px;">LAPORAN USAHA</h1>
+          <p style="margin: 2px 0 0; font-size: 10px; font-weight: 700; color: #334155;">Periode: ${escapeHtml(period)}</p>
         </div>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 11.5px;">
-          <thead>
-            <tr style="background-color: #142B50; color: #FFFFFF;">
-              <th style="text-align: left; padding: 8px 10px; border: 1px solid #142B50;">Keterangan Akun</th>
-              <th style="text-align: right; padding: 8px 10px; border: 1px solid #142B50; width: 90px;">Persentase</th>
-              <th style="text-align: right; padding: 8px 10px; border: 1px solid #142B50; width: 150px;">Jumlah (Rp)</th>
+
+        <!-- Informasi Usaha -->
+        <div style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; margin-bottom: 9px; page-break-inside: avoid;">
+          <div style="background: #142B50; color: #FFFFFF; padding: 5px 10px; font-size: 10px; font-weight: 800;">Informasi Usaha</div>
+          <table style="width: 100%; border-collapse: collapse; font-size: 9.5px;">
+            <tr>
+              <td style="padding: 4px 10px; color: #475569; width: 16%;">Nama Usaha</td>
+              <td style="padding: 4px 4px; color: #0F172A; font-weight: 700; width: 34%;">: ${escapeHtml(bizName)}</td>
+              <td style="padding: 4px 10px; color: #475569; width: 16%;">Kode Toko</td>
+              <td style="padding: 4px 4px; color: #0F172A; font-weight: 700; width: 34%;">: ${escapeHtml(bizCode)}</td>
             </tr>
-          </thead>
-          <tbody>
-            <tr style="background-color: #F8FAFC;"><td colspan="3" style="padding: 7px 10px; font-weight: 800; color: #142B50; border: 1px solid #CBD5E1;">I. PENDAPATAN USAHA (REVENUE)</td></tr>
-            <tr><td style="padding: 7px 10px 7px 22px; border: 1px solid #CBD5E1;">Penjualan Outlet (${trxs.length} Transaksi)</td><td style="padding: 7px 10px; text-align: right; border: 1px solid #CBD5E1;">100,0%</td><td style="padding: 7px 10px; text-align: right; border: 1px solid #CBD5E1;">${formatRp(omzet)}</td></tr>
-            <tr style="background-color: #F8FAFC;"><td colspan="3" style="padding: 7px 10px; font-weight: 800; color: #142B50; border: 1px solid #CBD5E1;">II. BEBAN POKOK PENJUALAN (HPP / COGS)</td></tr>
-            <tr><td style="padding: 7px 10px 7px 22px; border: 1px solid #CBD5E1;">Harga Pokok Penjualan (Historis Terkunci)</td><td style="padding: 7px 10px; text-align: right; border: 1px solid #CBD5E1;">${hppPct}%</td><td style="padding: 7px 10px; text-align: right; border: 1px solid #CBD5E1; color: #DC2626;">(${formatRp(hpp)})</td></tr>
-            <tr style="background-color: #ECFDF5;"><td style="padding: 8px 10px; font-weight: 800; color: #142B50; border: 1px solid #CBD5E1;">LABA SETELAH HPP</td><td style="padding: 8px 10px; text-align: right; font-weight: 800; color: #16A36A; border: 1px solid #CBD5E1;">${profitPct}%</td><td style="padding: 8px 10px; text-align: right; font-weight: 800; color: #16A36A; border: 1px solid #CBD5E1;">${formatRp(grossProfit)}</td></tr>
-            <tr style="background-color: #F8FAFC;"><td colspan="3" style="padding: 7px 10px; font-weight: 800; color: #142B50; border: 1px solid #CBD5E1;">III. ESTIMASI PPH FINAL UMKM (0,5%)</td></tr>
-            <tr><td style="padding: 7px 10px 7px 22px; border: 1px solid #CBD5E1;">Estimasi PPh Final (Kuota Bebas Rp500 Juta)</td><td style="padding: 7px 10px; text-align: right; border: 1px solid #CBD5E1;">0,5%</td><td style="padding: 7px 10px; text-align: right; border: 1px solid #CBD5E1; color: #DC2626;">(${formatRp(taxInfo.estimatedPphFinal)})</td></tr>
-            <tr style="background-color: #EFF6FF;"><td style="padding: 9px 10px; font-weight: 800; color: #142B50; border: 1px solid #CBD5E1;">LABA BERSIH SETELAH ESTIMASI PAJAK</td><td style="padding: 9px 10px; text-align: right; font-weight: 800; border: 1px solid #CBD5E1;">${netPct}%</td><td style="padding: 9px 10px; text-align: right; font-weight: 800; border: 1px solid #CBD5E1; border-bottom: 3px double #142B50;">${formatRp(netProfitAfterTax)}</td></tr>
-          </tbody>
-        </table>
-        <table style="width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 11px;">
+            <tr style="border-top: 1px solid #E2E8F0;">
+              <td style="padding: 4px 10px; color: #475569;">Periode</td>
+              <td style="padding: 4px 4px; color: #0F172A; font-weight: 700;">: ${escapeHtml(period)}</td>
+              <td style="padding: 4px 10px; color: #475569;">Dicetak Pada</td>
+              <td style="padding: 4px 4px; color: #0F172A; font-weight: 700;">: ${todayStr}</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 01. Ringkasan Keuangan -->
+        <div style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; margin-bottom: 9px; page-break-inside: avoid;">
+          <div style="background: #142B50; color: #FFFFFF; padding: 5px 10px; font-size: 10px; font-weight: 800;">01. Ringkasan Keuangan</div>
+          <div style="padding: 8px 10px;">
+            <table style="width: 100%; border-collapse: separate; border-spacing: 6px 0;">
+              <tr>
+                <td style="width: 25%; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 8px;">
+                  <div style="font-size: 8.5px; color: #64748B;">Total Omzet</div>
+                  <div style="font-size: 12px; font-weight: 800; color: #142B50; margin-top: 2px;">${formatRpCompact(omzet)}</div>
+                </td>
+                <td style="width: 25%; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 8px;">
+                  <div style="font-size: 8.5px; color: #64748B;">Total Transaksi</div>
+                  <div style="font-size: 12px; font-weight: 800; color: #142B50; margin-top: 2px;">${trxs.length}</div>
+                </td>
+                <td style="width: 25%; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 8px;">
+                  <div style="font-size: 8.5px; color: #64748B;">Total HPP</div>
+                  <div style="font-size: 12px; font-weight: 800; color: #142B50; margin-top: 2px;">${formatRpCompact(hpp)}</div>
+                </td>
+                <td style="width: 25%; background: #ECFDF5; border: 1px solid #BBF7D0; border-radius: 6px; padding: 6px 8px;">
+                  <div style="font-size: 8.5px; color: #15803D;">Laba Setelah HPP</div>
+                  <div style="font-size: 12px; font-weight: 800; color: #16A34A; margin-top: 2px;">${formatRpCompact(grossProfit)}</div>
+                </td>
+              </tr>
+            </table>
+            <div style="margin-top: 6px; background: #EFF6FF; border: 1px solid #DBEAFE; border-radius: 5px; padding: 4px 8px; text-align: center; font-size: 10px; font-weight: 700; color: #142B50;">
+              Margin Setelah HPP : <span style="color: #16A36A;">${profitPct}%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 02. Rincian Penjualan -->
+        <div style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; margin-bottom: 9px; page-break-inside: avoid;">
+          <div style="background: #142B50; color: #FFFFFF; padding: 5px 10px; font-size: 10px; font-weight: 800;">02. Rincian Penjualan</div>
+          <table style="width: 100%; border-collapse: collapse; font-size: 9.5px;">
+            <thead>
+              <tr style="background: #F1F5F9; color: #142B50;">
+                <th style="text-align: left; padding: 5px 10px; border-bottom: 1px solid #CBD5E1;">Metode Pembayaran</th>
+                <th style="text-align: right; padding: 5px 10px; border-bottom: 1px solid #CBD5E1;">Total Penjualan</th>
+                <th style="text-align: right; padding: 5px 10px; border-bottom: 1px solid #CBD5E1; width: 80px;">Persentase</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">Tunai (Cash)</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${formatRpCompact(tunaiTotal)}</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${pctStr(tunaiTotal)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">QRIS</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${formatRpCompact(qrisTotal)}</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${pctStr(qrisTotal)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">Transfer Bank</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${formatRpCompact(bankTotal)}</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${pctStr(bankTotal)}</td>
+              </tr>
+              <tr style="background: #F8FAFC; font-weight: 800; color: #142B50;">
+                <td style="padding: 5px 10px;">Total</td>
+                <td style="padding: 5px 10px; text-align: right;">${formatRpCompact(omzet)}</td>
+                <td style="padding: 5px 10px; text-align: right;">100%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 03. Laba dan Biaya -->
+        <div style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; margin-bottom: 10px; page-break-inside: avoid;">
+          <div style="background: #142B50; color: #FFFFFF; padding: 5px 10px; font-size: 10px; font-weight: 800;">03. Laba dan Biaya</div>
+          <table style="width: 100%; border-collapse: collapse; font-size: 9.5px;">
+            <thead>
+              <tr style="background: #F1F5F9; color: #142B50;">
+                <th style="text-align: left; padding: 5px 10px; border-bottom: 1px solid #CBD5E1;">Keterangan</th>
+                <th style="text-align: right; padding: 5px 10px; border-bottom: 1px solid #CBD5E1;">Nilai</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">Omzet Penjualan</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0;">${formatRpCompact(grossSales)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">Diskon Penjual</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0; color: #DC2626;">(${formatRpCompact(totalDiscount)})</td>
+              </tr>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0; font-weight: 700;">Penjualan Bersih</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0; font-weight: 700;">${formatRpCompact(omzet)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">HPP (Historis Terkunci)</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0; color: #DC2626;">(${formatRpCompact(hpp)})</td>
+              </tr>
+              <tr style="background: #ECFDF5; font-weight: 800; color: #142B50;">
+                <td style="padding: 5px 10px; border-bottom: 1px solid #CBD5E1;">Laba Setelah HPP</td>
+                <td style="padding: 5px 10px; text-align: right; border-bottom: 1px solid #CBD5E1; color: #16A36A;">${formatRpCompact(grossProfit)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 4.5px 10px; border-bottom: 1px solid #E2E8F0;">Estimasi PPh Final UMKM (0,5% &bull; Kuota Rp500 Juta)</td>
+                <td style="padding: 4.5px 10px; text-align: right; border-bottom: 1px solid #E2E8F0; color: #DC2626;">(${formatRpCompact(taxInfo.estimatedPphFinal)})</td>
+              </tr>
+              <tr style="background: #EFF6FF; font-weight: 800; color: #142B50;">
+                <td style="padding: 5.5px 10px;">Laba Bersih Setelah Estimasi Pajak</td>
+                <td style="padding: 5.5px 10px; text-align: right;">${formatRpCompact(netProfitAfterTax)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Tanda Tangan -->
+        <table style="width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 10px; page-break-inside: avoid;">
           <tr>
-            <td style="width: 50%; text-align: center; padding: 8px;"><p>Disusun Oleh,</p><p style="font-weight: 700; color: #142B50;">Keuangan / Kasir</p><div style="height: 60px;"></div><p style="font-weight: 700; text-decoration: underline;">( ${escapeHtml(signerName)} )</p></td>
-            <td style="width: 50%; text-align: center; padding: 8px;"><p>${escapeHtml(bizAddr)}, ${todayStr}</p><p style="font-weight: 700; color: #142B50;">Mengetahui / Menyetujui,</p><div style="height: 60px;"></div><p style="font-weight: 700; text-decoration: underline;">( ${escapeHtml(signerName)} )</p></td>
+            <td style="width: 50%; vertical-align: top; text-align: center; padding: 6px 14px;">
+              <p style="margin: 0; color: #475569;">Disiapkan oleh,</p>
+              <p style="margin: 2px 0 0; font-weight: 800; color: #142B50;">Bagian Keuangan</p>
+              <div style="height: 92px; border-bottom: 1.5px solid #94A3B8; width: 85%; margin: 0 auto;"></div>
+            </td>
+            <td style="width: 50%; vertical-align: top; text-align: center; padding: 6px 14px;">
+              <p style="margin: 0; color: #475569;">Disetujui oleh,</p>
+              <p style="margin: 2px 0 0; font-weight: 800; color: #142B50;">Pemilik Usaha / Penanggung Jawab</p>
+              <div style="height: 92px; border-bottom: 1.5px solid #94A3B8; width: 85%; margin: 0 auto;"></div>
+            </td>
           </tr>
         </table>
+
+        <div style="text-align: center; margin-top: 8px;">
+          <span style="display: inline-block; background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 999px; padding: 3px 12px; font-size: 9px; font-weight: 700; color: #334155;">
+            Tanggal cetak: ${todayStr}
+          </span>
+          <p style="margin: 5px 0 0; font-size: 8.5px; color: #64748B; font-style: italic;">
+            Dibuat menggunakan NETTO POS &middot; From Net Costing to Net Profit &middot; ${escapeHtml(bizAddr)}
+          </p>
+        </div>
       </div>`;
 
     const safeBiz = bizName.trim().replace(/[\\/:*?"<>|]/g, "");
@@ -3053,11 +4644,12 @@
       window
         .html2pdf()
         .set({
-          margin: 10,
+          margin: [6, 6, 6, 6],
           filename: `${docTitle}.pdf`,
           image: { type: "jpeg", quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true },
+          html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+          pagebreak: { mode: ["avoid-all", "css", "legacy"] },
         })
         .from(container)
         .save();
@@ -3127,6 +4719,9 @@
     toggleEditRecipeMode,
     openKonfirmasiResep,
     saveResepConfirm,
+    handleProductPhotoFile,
+    clearProductPhoto,
+    renderRecipeHistoryView,
     restoreRecipeVersion,
     setResepChannel,
     recalcResepSimulator,
@@ -3137,13 +4732,37 @@
     filterKasirProducts,
     addKasirItem,
     updateCartQty,
+    onKasirDiscountPercentInput,
+    onKasirDiscountRpInput,
     clearCart,
     goToKasirStep,
     selectPayCard,
+    handleOwnerQrisUpload,
+    clearOwnerQris,
+    saveOwnerQrisSettings,
+    saveOwnerBankSettings,
+    copyKasirBankAccount,
+    copyKasirQrisCode,
     proceedToPayDetail,
+    switchKasirWorkspaceTab,
+    setActiveTablesFilter,
+    selectTableAndStartOrder,
+    refreshKasirTablesFromSupabase,
+    cancelAppendOpenBill,
+    saveOpenBill,
+    toggleOrderKitchenStatus,
+    loadOpenBillToCartForAppend,
+    openSettleBillModal,
     renderCart,
     updateCashChange,
+    deleteTransaction,
+    closeDeleteTransactionModal,
+    confirmDeleteTransaction,
     completeCheckout,
+    connectBluetoothPrinter,
+    printCurrentReceipt,
+    printKitchenTicket,
+    printKitchenTicketBt,
     copyReceiptText,
     startNewKasirTransaction,
     switchLaporanTab,

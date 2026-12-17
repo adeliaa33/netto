@@ -314,3 +314,55 @@ body.preview-mobile-frame .md\:grid-cols-2 {
   mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 45%, rgba(0, 0, 0, 0) 100%);
   -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 45%, rgba(0, 0, 0, 0) 100%);
 }
+
+/* ============================================================================
+   CETAK STRUK THERMAL 58MM (32 KARAKTER) & TIKET DAPUR (@media print)
+   ============================================================================ */
+#receipt-print-area {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 58mm auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    width: 58mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  body > *:not(#receipt-print-area) {
+    display: none !important;
+  }
+
+  #receipt-print-area {
+    display: block !important;
+    width: 58mm !important;
+    max-width: 58mm !important;
+    margin: 0 !important;
+    padding: 2mm 2.5mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: "Courier New", Courier, monospace !important;
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
+  }
+
+  #receipt-print-area pre {
+    margin: 0 !important;
+    padding: 0 !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    font-family: "Courier New", Courier, monospace !important;
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+}

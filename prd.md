@@ -267,12 +267,19 @@ Halaman transaksi paling penting; dapat diakses semua role.
 - **Katalog:** Pencarian, filter kategori (`Semua`, `Kopi`, `Non Kopi`, `Snack`), kartu produk dengan foto, nama, dan harga sesuai channel; ketuk untuk menambah ke keranjang.
 - **Toggle channel Offline / Online:** Harga produk dalam keranjang berubah mengikuti harga channel yang dikonfigurasi.
 - **Keranjang:** Tambah/kurangi jumlah, hapus item, **Hapus Semua**, Subtotal, Diskon (persen atau Rp), Total.
-- **Pembayaran:** Tunai, QRIS, Transfer; tombol oranye **Bayar Sekarang**.
+- **Nomor Meja, Open Bill, & Status Dapur (F&B/Kafe):**
+  - Kasir dapat memilih **`Takeaway`** atau **`Meja 01`–`Meja 15`** (`table_number`).
+  - **Simpan Open Bill (`payment_status = 'unpaid'`, `order_status = 'preparing'`):** Menyimpan tagihan berjalan ke `sales` dan mengunci HPP historis item di `sale_items` tanpa mencetak struk lunas atau menambah omzet/kuota pajak terlebih dahulu.
+  - **Tambah Menu ke Meja Aktif (Append):** Pesanan tambahan untuk meja yang masih `unpaid` ditambahkan ke `sale_items` pada `sales.id` meja tersebut serta memperbarui `total_revenue`, `total_hpp`, dan `net_profit` di `sales` tanpa membuat tagihan ganda.
+  - **Tab Meja Aktif & Dapur:** Menampilkan pesanan `unpaid` atau `preparing` lengkap dengan tombol ubah status dapur sekali klik (`preparing` ↔ `served`), **+ Tambah Menu**, dan **Bayar / Lunasi**.
+  - **Pelunasan (Settle Bill):** Mengubah `payment_status` menjadi `'paid'`, mencatat `payment_method`, `cash_received`/`change_amount` (Tunai) atau `payment_ref` (Ref/RRN untuk QRIS/Transfer Bank), lalu menampilkan struk lunas. Hanya transaksi `paid` yang dihitung pada KPI Omzet, Laba, Laporan, dan Meteran Kuota Pajak Rp500 Juta.
+- **Pembayaran:** Tunai, QRIS, Transfer Bank; tombol **Simpan Open Bill** dan **Bayar Langsung** (serta pelunasan dari Meja Aktif).
 - **Tunai:** Input uang diterima, kembalian otomatis, tidak boleh kurang dari total.
-- **QRIS dan transfer:** Dicatat sebagai pembayaran yang dikonfirmasi kasir; tidak diklaim terintegrasi dengan payment gateway.
+- **QRIS dan transfer:** Dicatat sebagai pembayaran yang dikonfirmasi kasir dengan kolom opsional **Ref / RRN** (`payment_ref`); tidak diklaim terintegrasi dengan payment gateway.
 - **Pajak daerah (PBJT):** Baris tambahan di tagihan offline hanya jika diaktifkan di pengaturan pajak, dengan tarif dari profil outlet.
 - **Online:** Kasir mencatat nilai pesanan; biaya layanan, ongkir, dan voucher platform tidak dihitung ulang dan tidak ditagihkan ke pembeli. Komisi tercatat sebagai biaya transaksi.
 - **Keamanan:** Tampilan kasir tidak memuat HPP atau margin.
+- **Skema Kolom Tambahan `public.sales` (`002_open_bill_meja_dapur.sql`):** `table_number text DEFAULT 'Takeaway'`, `payment_status text DEFAULT 'paid' ('unpaid'|'paid')`, `order_status text DEFAULT 'served' ('preparing'|'served')`, `note text`, `payment_ref text`.
 
 **Checkout (satu transaksi atomik):**
 
@@ -281,7 +288,11 @@ Halaman transaksi paling penting; dapat diakses semua role.
 3. Simpan header transaksi dan semua item.
 4. Kunci snapshot: nama produk, harga jual, HPP, kuantitas, komisi, diskon, total.
 5. Buat nomor invoice `INV-YYYYMMDD-XXXX` di database.
-6. Tampilkan struk digital (`NETTO.`, Bukti Transaksi, daftar produk, subtotal, diskon, total, metode pembayaran, tombol **Salin** dan **Cetak**).
+6. Tampilkan struk digital (`NETTO.`, Bukti Transaksi, nomor meja, status `LUNAS`/`BELUM BAYAR`, daftar produk, subtotal, diskon, total, detail pembayaran Tunai/QRIS/Transfer, tombol **Salin**, **Cetak Struk**, dan **Baru**).
+- **Cetak Struk Thermal 58mm & Tiket Dapur (Dual-Mode: Web Bluetooth ESC/POS + `@media print`):**
+  - **Web Bluetooth ESC/POS (`connectBluetoothPrinter` / `writeEscPosChunks`):** mendukung koneksi langsung ke printer thermal 58mm (`000018f0-...`, `0000ff00-...`), pengiriman perintah ESC/POS (`0x1B 0x40`, bold/large highlight untuk judul & nomor meja) secara bertahap (~100 byte/chunk), dan indikator status koneksi di Kasir.
+  - **Fallback Otomatis `@media print`:** jika perangkat tidak mendukung Web Bluetooth (mis. Safari iOS) atau printer belum terhubung, otomatis mencetak via `#receipt-print-area` (`@page { size: 58mm auto; margin: 0; }`, monospace `10.5px`, 32 karakter/baris) dan `window.print()`.
+  - **Tiket Dapur 32 Karakter (`Cetak Dapur (BT)` / `Cetak 58mm`):** format ringkas tanpa harga berisi `No. Order`, `Meja`, `Status`, `Waktu`, `Kasir`, tabel `MENU` & `QTY`, `Total Item`, dan `Catatan`.
 
 ### 7.7 Transactions: Riwayat Transaksi
 
