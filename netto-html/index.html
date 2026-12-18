@@ -3767,24 +3767,24 @@
        FLOATING NOTIFICATION DROPDOWN PANEL (Margin Alert, Price Shock, Tax)
        ====================================================================== -->
   <div id="notificationDropdownMenu"
-    class="hidden fixed z-50 w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-white border border-[#E6EAF1] shadow-xl overflow-hidden text-[#0F172A]">
-    <div class="px-4 py-3 border-b border-[#E6EAF1] flex items-center justify-between gap-2 bg-[#F8FAFC]">
+    class="hidden fixed z-50 w-[260px] sm:w-[280px] max-w-[calc(100vw-24px)] flex flex-col rounded-xl bg-white border border-[#E6EAF1] shadow-xl overflow-hidden text-[#0F172A]">
+    <div class="px-3.5 py-3 border-b border-[#E6EAF1] flex items-center justify-between gap-2 bg-[#F8FAFC]">
       <div class="flex items-center gap-2">
         <h3 class="text-xs font-extrabold text-[#142B50]">Notifikasi</h3>
         <span id="notifUnreadPill" class="px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[10px] font-bold">3
           baru</span>
       </div>
       <button type="button" onclick="markAllNotificationsRead()"
-        class="text-[11px] font-semibold text-[#1D3178] hover:underline">
+        class="text-[11px] font-semibold text-[#1D3178] hover:underline shrink-0">
         Tandai dibaca
       </button>
     </div>
 
-    <div id="notifItemsContainer" class="divide-y divide-[#E6EAF1] max-h-80 overflow-y-auto">
+    <div id="notifItemsContainer" class="divide-y divide-[#E6EAF1] min-h-[220px] max-h-[380px] overflow-y-auto flex-1">
       <div class="p-5 text-center text-xs text-[#64748B]">Belum ada notifikasi.</div>
     </div>
 
-    <div class="px-4 py-2.5 bg-[#F8FAFC] border-t border-[#E6EAF1] text-center">
+    <div class="px-3.5 py-2.5 bg-[#F8FAFC] border-t border-[#E6EAF1] text-center">
       <button type="button" onclick="closeNotificationDropdown(); navigateTo('view-laporan');"
         class="text-[11px] font-bold text-[#1D3178] hover:underline">Lihat Semua Peringatan &amp; Laporan
         &rarr;</button>

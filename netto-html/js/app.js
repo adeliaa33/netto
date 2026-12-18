@@ -1371,9 +1371,12 @@
     }
     renderNotifications();
     const rect = triggerBtn.getBoundingClientRect();
-    menu.style.top = `${Math.min(window.innerHeight - 280, rect.bottom + 8)}px`;
-    menu.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
     menu.classList.remove("hidden");
+    const menuW = menu.offsetWidth || 260;
+    const idealRight = Math.max(12, window.innerWidth - rect.right);
+    const maxRight = Math.max(12, window.innerWidth - menuW - 12);
+    menu.style.top = `${Math.max(12, Math.min(window.innerHeight - 320, rect.bottom + 8))}px`;
+    menu.style.right = `${Math.min(idealRight, maxRight)}px`;
     if (window.lucide) window.lucide.createIcons();
   }
 
