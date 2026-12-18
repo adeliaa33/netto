@@ -69,9 +69,9 @@
     <!-- COLLAPSIBLE SIDEBAR (Mode Laptop/Desktop >= 1024px) -->
     <aside id="desktopSidebar"
       class="desktop-sidebar desktop-drawer-panel fixed inset-y-0 left-0 z-50 w-72 bg-[#142B50] text-white flex flex-col justify-between p-5 border-r border-white/10 shadow-2xl">
-      <div>
+      <div class="flex-1 min-h-0 flex flex-col">
         <!-- Brand + Collapse Toggle -->
-        <div class="sidebar-header-row flex items-center justify-between gap-2 mb-8">
+        <div class="sidebar-header-row flex items-center justify-between gap-2 mb-8 shrink-0">
           <div class="flex items-center gap-3">
             <div
               class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F7BC44] to-[#E59412] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
@@ -92,7 +92,7 @@
         </div>
 
         <!-- Menu Navigasi (Seragam dengan Mobile) -->
-        <nav id="sidebarNavOwner" class="space-y-1.5">
+        <nav id="sidebarNavOwner" class="flex-1 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
           <button onclick="navigateTo('view-dashboard')" data-nav="view-dashboard" title="Home"
             class="sidebar-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-white/15 text-white netto-transition">
             <i data-lucide="home" class="w-4 h-4 text-[#F0A522] shrink-0"></i>
@@ -127,7 +127,7 @@
       </div>
 
       <!-- Bottom Business Card & Logout -->
-      <div class="space-y-3 pt-4 border-t border-white/10">
+      <div class="space-y-3 pt-4 border-t border-white/10 shrink-0">
         <div class="sidebar-biz-card rounded-2xl bg-white/10 p-3.5">
           <div class="flex items-center justify-between">
             <span id="sidebarBusinessName" class="text-xs font-bold text-white">Outlet Saya</span>
@@ -144,7 +144,7 @@
     </aside>
 
     <!-- MAIN CONTENT WRAPPER -->
-    <div class="flex-1 flex flex-col min-w-0 bg-[#F4F6FA]">
+    <div class="main-content-wrapper flex-1 flex flex-col min-w-0 bg-[#F4F6FA]">
 
       <!-- DESKTOP TOPBAR (Tampil di mode Desktop >= 1024px) -->
       <header id="desktopTopbar"

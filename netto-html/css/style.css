@@ -235,7 +235,7 @@ body.preview-mobile-frame .md\:grid-cols-2 {
 /* Mode Desktop Responsive (>= 1024px) — Sidebar Collapsible + Konten Terpusat */
 @media (min-width: 1024px) {
   body:not(.preview-mobile-frame) .app-shell.has-sidebar {
-    display: flex;
+    display: block;
     min-height: 100vh;
   }
 
@@ -244,15 +244,25 @@ body.preview-mobile-frame .md\:grid-cols-2 {
   }
 
   body:not(.preview-mobile-frame) .app-shell.has-sidebar .desktop-sidebar {
-    position: sticky;
-    top: 0;
-    height: 100vh;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    height: 100vh !important;
+    height: 100dvh !important;
     width: 240px;
-    flex-shrink: 0;
+    overflow: hidden;
     transform: none !important;
     transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), padding 220ms ease;
     box-shadow: none;
     background-color: #0D192B !important;
+  }
+
+  body:not(.preview-mobile-frame) .app-shell.has-sidebar .main-content-wrapper {
+    margin-left: 240px;
+    width: calc(100% - 240px);
+    min-height: 100vh;
+    transition: margin-left 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body:not(.preview-mobile-frame) .desktop-sidebar .sidebar-link.bg-white\/15 {
@@ -268,6 +278,11 @@ body.preview-mobile-frame .md\:grid-cols-2 {
     width: 76px;
     padding-left: 12px;
     padding-right: 12px;
+  }
+
+  body:not(.preview-mobile-frame).sidebar-collapsed .app-shell.has-sidebar .main-content-wrapper {
+    margin-left: 76px;
+    width: calc(100% - 76px);
   }
 
   body:not(.preview-mobile-frame).sidebar-collapsed .sidebar-label,
