@@ -1,0 +1,15 @@
+# Environment Variables & Local Secrets (Jangan commit ke GitHub)
+.env
+.env.local
+.env.*.local
+netto-html/js/config.local.js
+
+# Dependencies & Build Artifacts
+node_modules/
+.next/
+dist/
+
+#Abaikan semua refrensi & folder desain
+*.png
+*.jpg
+desain/

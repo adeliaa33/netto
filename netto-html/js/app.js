@@ -167,6 +167,49 @@
   let lastCompletedTransaction = null;
   let dashChartInstance = null;
   let lapChartInstance = null;
+  let realtimeChannel = null;
+  let realtimeRefreshTimer = null;
+  let lastSyncTimestamp = 0;
+
+  function unsubscribeRealtimeBusinessSync() {
+    if (realtimeRefreshTimer) {
+      clearTimeout(realtimeRefreshTimer);
+      realtimeRefreshTimer = null;
+    }
+    if (realtimeChannel && window.supabaseClient?.removeChannel) {
+      try {
+        window.supabaseClient.removeChannel(realtimeChannel);
+      } catch (e) {
+        console.warn("Gagal melepas channel realtime:", e);
+      }
+      realtimeChannel = null;
+    }
+  }
+
+  function scheduleRealtimeRefresh() {
+    if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+    realtimeRefreshTimer = setTimeout(async () => {
+      if (!getCurrentUser() || !getCurrentBusiness()) return;
+      await syncBusinessDataFromSupabase();
+      if (typeof renderAll === "function") renderAll();
+      if (typeof renderActiveTablesPanel === "function") renderActiveTablesPanel();
+    }, 350);
+  }
+
+  function subscribeRealtimeBusinessSync(businessId) {
+    if (!businessId || !window.supabaseClient?.channel) return;
+    unsubscribeRealtimeBusinessSync();
+    const filter = `business_id=eq.${businessId}`;
+    const ch = window.supabaseClient
+      .channel(`netto-sync-${businessId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "ingredients", filter }, scheduleRealtimeRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "products", filter }, scheduleRealtimeRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "product_recipes", filter }, scheduleRealtimeRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sales", filter }, scheduleRealtimeRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sale_items", filter }, scheduleRealtimeRefresh)
+      .subscribe();
+    realtimeChannel = ch;
+  }
 
   // ===========================================================================
   // 3. SINKRONISASI DATA DARI SUPABASE PER business_id
@@ -180,16 +223,18 @@
       const db = getDb();
       const role = normalizeRole(user.role);
 
-      // 1. Muat karyawan (jika owner)
+      // 1. Muat peta profil toko (nama kasir akurat lintas akun) & daftar karyawan (jika owner)
+      const { data: profList, error: profListErr } = await db
+        .from("profiles")
+        .select("id, business_id, name, email, role, is_active, created_at")
+        .eq("business_id", biz.id)
+        .order("created_at", { ascending: false });
+      if (profListErr) throw profListErr;
+      const profileNameMap = new Map((profList || []).map((p) => [p.id, p.name]));
       if (role === "owner") {
-        const { data: empData, error: empErr } = await db
-          .from("profiles")
-          .select("id, business_id, name, email, role, is_active, created_at")
-          .eq("business_id", biz.id)
-          .neq("role", "owner")
-          .order("created_at", { ascending: false });
-        if (empErr) throw empErr;
-        runtime.employees = (empData || []).map((e) => ({ ...e, role: normalizeRole(e.role) }));
+        runtime.employees = (profList || [])
+          .filter((e) => normalizeRole(e.role) !== "owner")
+          .map((e) => ({ ...e, role: normalizeRole(e.role) }));
       } else {
         runtime.employees = [];
       }
@@ -282,16 +327,12 @@
       });
 
       // 4. Muat transaksi (sales & sale_items)
-      let salesQuery = db
+      const { data: salesData, error: salesErr } = await db
         .from("sales")
         .select("*")
         .eq("business_id", biz.id)
         .order("created_at", { ascending: false })
         .limit(100);
-      if (role === "cashier") {
-        salesQuery = salesQuery.eq("cashier_id", user.id);
-      }
-      const { data: salesData, error: salesErr } = await salesQuery;
       if (salesErr) throw salesErr;
 
       const { data: itemsData, error: itemsErr } = await db
@@ -318,6 +359,7 @@
       runtime.transactions = (salesData || []).map((s) => {
         const totalRev = Number(s.total_revenue) || 0;
         const m = salesMeta[s.id] || {};
+        const useMetaFirst = Boolean(m._fallback);
         const items = itemsBySale.get(s.id) || [];
         const itemsSum = items.reduce((acc, it) => acc + (Number(it.subtotalPrice) || 0), 0);
         const subtotal = m.subtotal !== undefined ? Number(m.subtotal) : itemsSum > 0 ? itemsSum : totalRev;
@@ -334,13 +376,13 @@
           businessId: s.business_id,
           invoiceNo: s.invoice_number,
           cashierId: s.cashier_id,
-          cashierName: user.name,
+          cashierName: profileNameMap.get(s.cashier_id) || m.cashier_name || user.name,
           channel: s.channel || "offline",
-          tableNumber: s.table_number ?? m.table_number ?? "Takeaway",
-          paymentStatus: s.payment_status ?? m.payment_status ?? "paid",
-          orderStatus: s.order_status ?? m.order_status ?? "served",
+          tableNumber: (useMetaFirst ? m.table_number : s.table_number) || m.table_number || s.table_number || "Takeaway",
+          paymentStatus: (useMetaFirst ? m.payment_status : s.payment_status) || m.payment_status || s.payment_status || "paid",
+          orderStatus: (useMetaFirst ? m.order_status : s.order_status) || m.order_status || s.order_status || "served",
           paymentMethod: s.payment_method || "QRIS",
-          paymentRef: s.payment_ref ?? m.payment_ref ?? "",
+          paymentRef: s.payment_ref || m.payment_ref || "",
           senderBank: m.sender_bank || "",
           items,
           subtotal,
@@ -367,6 +409,7 @@
           tone: "amber",
         }));
 
+      lastSyncTimestamp = Date.now();
       syncAlertsNotifications();
     } catch (err) {
       console.error("Gagal menyinkronkan data dari Supabase:", err);
@@ -456,7 +499,7 @@
 
     const prodAvgBox = document.getElementById("prodAvgMargin")?.closest(".rounded-xl");
     const prodBtnAdd = document.querySelector('#view-produk button[onclick="openAddProductForm()"]');
-    const prodSummaryGrid = document.querySelector("#view-produk .grid.grid-cols-2");
+    const prodSummaryGrid = document.getElementById("prodBomSummaryCount")?.closest(".grid");
     if (prodAvgBox) prodAvgBox.classList.toggle("hidden", isCashier);
     if (prodBtnAdd) prodBtnAdd.classList.toggle("hidden", isCashier);
     if (prodSummaryGrid) prodSummaryGrid.classList.toggle("hidden", isCashier);
@@ -637,6 +680,16 @@
     });
     updateAllSlidingPills();
 
+    if (viewId !== "view-login" && user && getCurrentBusiness()) {
+      const now = Date.now();
+      if (now - lastSyncTimestamp > 2500) {
+        syncBusinessDataFromSupabase().then(() => {
+          if (typeof renderAll === "function") renderAll();
+          if (viewId === "view-kasir" && typeof renderActiveTablesPanel === "function") renderActiveTablesPanel();
+        });
+      }
+    }
+
     if (viewId === "view-dashboard") renderDashboard();
     if (viewId === "view-dashboard-kasir") renderKasirDashboard();
     if (viewId === "view-bahan") renderIngredientsList();
@@ -699,10 +752,190 @@
   }
 
   function showAuthError(msg) {
+    document.getElementById("authFormSuccess")?.classList.add("hidden");
     const errBox = document.getElementById("authFormError");
     const errText = document.getElementById("authFormErrorText");
     if (errText) errText.textContent = msg;
     if (errBox) errBox.classList.remove("hidden");
+  }
+
+  function showAuthSuccess(msg) {
+    document.getElementById("authFormError")?.classList.add("hidden");
+    const okBox = document.getElementById("authFormSuccess");
+    const okText = document.getElementById("authFormSuccessText");
+    if (okText) okText.textContent = msg;
+    if (okBox) okBox.classList.remove("hidden");
+  }
+
+  async function requestPasswordReset() {
+    const email = (document.getElementById("loginEmail")?.value || "").trim().toLowerCase();
+    if (!email) {
+      showAuthError("Masukkan alamat email Anda terlebih dahulu sebelum meminta link pemulihan password.");
+      document.getElementById("loginEmail")?.focus();
+      return;
+    }
+
+    const linkBtn = document.getElementById("btnForgotPassword");
+    const origText = linkBtn ? linkBtn.textContent : "Lupa password?";
+    if (linkBtn) linkBtn.textContent = "Mengirim...";
+
+    try {
+      const db = getDb();
+      const { error } = await db.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin,
+      });
+      if (error) throw error;
+      showAuthSuccess(`Link pemulihan password telah dikirim ke ${email}. Silakan periksa kotak masuk atau folder spam Anda.`);
+    } catch (err) {
+      console.error("Reset password error:", err);
+      showAuthError(err?.message || "Gagal mengirim link pemulihan password.");
+    } finally {
+      if (linkBtn) linkBtn.textContent = origText;
+    }
+  }
+
+  function openChangePasswordModal(isRecovery = false) {
+    document.getElementById("changePasswordForm")?.reset();
+    document.getElementById("changePasswordError")?.classList.add("hidden");
+    document.getElementById("changePasswordSuccess")?.classList.add("hidden");
+    const titleEl = document.getElementById("changePwModalTitle");
+    if (titleEl) {
+      titleEl.textContent = isRecovery ? "Pulihkan Password Akun" : "Ubah Password Akun";
+    }
+    document.getElementById("modalChangePassword")?.classList.remove("hidden");
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeChangePasswordModal() {
+    document.getElementById("modalChangePassword")?.classList.add("hidden");
+  }
+
+  function openDataSecurityModal() {
+    const user = getCurrentUser();
+    const biz = getCurrentBusiness();
+    const codeEl = document.getElementById("secBusinessCode");
+    const roleEl = document.getElementById("secUserRole");
+    const cloudEl = document.getElementById("secCloudStatus");
+    const statusBox = document.getElementById("dataSecurityStatus");
+    if (codeEl) codeEl.textContent = biz?.businessCode || "-";
+    if (roleEl) roleEl.textContent = user?.role || "-";
+    if (cloudEl) {
+      const connected = Boolean(window.supabaseClient);
+      cloudEl.textContent = connected ? "Terhubung" : "Mode Lokal";
+      cloudEl.className = connected ? "font-bold text-[#16A36A]" : "font-bold text-[#D97706]";
+    }
+    if (statusBox) statusBox.classList.add("hidden");
+    document.getElementById("modalDataSecurity")?.classList.remove("hidden");
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeDataSecurityModal() {
+    document.getElementById("modalDataSecurity")?.classList.add("hidden");
+  }
+
+  function exportBusinessBackupJson() {
+    const biz = getCurrentBusiness();
+    const user = getCurrentUser();
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      business: biz,
+      exportedBy: user ? { name: user.name, email: user.email, role: user.role } : null,
+      ingredients: getBizIngredients(),
+      products: getBizProducts(),
+      transactions: getBizTransactions(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const code = (biz?.businessCode || "netto").toLowerCase();
+    const dateStr = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `netto-backup-${code}-${dateStr}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    const statusBox = document.getElementById("dataSecurityStatus");
+    if (statusBox) {
+      statusBox.textContent = `Backup data usaha (${payload.ingredients.length} bahan, ${payload.products.length} produk, ${payload.transactions.length} transaksi) berhasil diunduh.`;
+      statusBox.classList.remove("hidden");
+    }
+  }
+
+  async function resyncBusinessDataFromModal() {
+    const statusBox = document.getElementById("dataSecurityStatus");
+    try {
+      if (typeof hydrateBusinessFromSupabase === "function" && getCurrentBusiness()?.id) {
+        await hydrateBusinessFromSupabase(getCurrentBusiness().id);
+      }
+      renderAll();
+      if (statusBox) {
+        statusBox.textContent = "Data usaha berhasil disinkronkan ulang dari cloud.";
+        statusBox.classList.remove("hidden");
+      }
+    } catch (err) {
+      if (statusBox) {
+        statusBox.textContent = "Gagal menyinkronkan ulang data: " + (err?.message || "Coba lagi.");
+        statusBox.classList.remove("hidden");
+      }
+    }
+  }
+
+  async function submitChangePassword(event) {
+    event.preventDefault();
+    const newPassword = document.getElementById("newPasswordInput")?.value || "";
+    const confirmPassword = document.getElementById("confirmNewPasswordInput")?.value || "";
+    const errBox = document.getElementById("changePasswordError");
+    const errText = document.getElementById("changePasswordErrorText");
+    const okBox = document.getElementById("changePasswordSuccess");
+    const okText = document.getElementById("changePasswordSuccessText");
+
+    if (errBox) errBox.classList.add("hidden");
+    if (okBox) okBox.classList.add("hidden");
+
+    if (newPassword.length < 6) {
+      if (errText) errText.textContent = "Password baru minimal 6 karakter.";
+      if (errBox) errBox.classList.remove("hidden");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      if (errText) errText.textContent = "Konfirmasi password baru tidak cocok.";
+      if (errBox) errBox.classList.remove("hidden");
+      return;
+    }
+
+    const submitBtn = document.getElementById("btnSubmitChangePassword");
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Menyimpan...";
+    }
+
+    try {
+      const db = getDb();
+      const { data, error } = await db.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+
+      // Sinkronkan ke tabel profiles jika user atau email aktif ditemukan
+      const targetEmail = data?.user?.email || runtime.user?.email;
+      if (targetEmail) {
+        await db.from("profiles").update({ password: newPassword }).eq("email", targetEmail);
+      }
+
+      if (okText) okText.textContent = "Password berhasil diperbarui melalui Supabase Auth.";
+      if (okBox) okBox.classList.remove("hidden");
+      document.getElementById("changePasswordForm")?.reset();
+      setTimeout(() => closeChangePasswordModal(), 1500);
+    } catch (err) {
+      console.error("Update password error:", err);
+      if (errText) errText.textContent = err?.message || "Gagal memperbarui password.";
+      if (errBox) errBox.classList.remove("hidden");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Simpan Password";
+      }
+    }
   }
 
   async function submitAuthForm(event) {
@@ -782,6 +1015,7 @@
         toggleAuthTab("masuk");
         applyRolePermissions();
         await syncBusinessDataFromSupabase();
+        subscribeRealtimeBusinessSync(newBiz.id);
         navigateTo("view-dashboard");
         return;
       }
@@ -812,6 +1046,7 @@
       saveSession(profile, biz);
       applyRolePermissions();
       await syncBusinessDataFromSupabase();
+      subscribeRealtimeBusinessSync(biz.id);
       navigateTo(getDefaultViewForRole(profile.role));
     } catch (err) {
       console.error("Auth error:", err);
@@ -822,6 +1057,7 @@
   }
 
   function logoutUser() {
+    unsubscribeRealtimeBusinessSync();
     saveSession(null, null);
     clearRuntimeData();
     cart = [];
@@ -1625,61 +1861,83 @@
           .join("");
 
         return `
-        <div class="ingredient-card netto-card p-4">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h3 class="text-[15px] font-bold text-[#142B50] leading-snug truncate">${escapeHtml(ing.name)}</h3>
-              <p class="text-xs text-[#64748B] mt-0.5">${escapeHtml(ing.category)} &bull; Beli: ${ing.purchaseQty.toLocaleString("id-ID")} ${escapeHtml(ing.purchaseUnit)}</p>
-              <span class="inline-flex items-center gap-1 mt-2 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[11px] font-bold">
-                <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                <span>Harga Bersih: ${formatRpDecimal(ing.netUnitCost)} / ${escapeHtml(ing.baseUnit)}</span>
-              </span>
-            </div>
-            <div class="text-right shrink-0 flex flex-col items-end gap-1.5">
-              <p class="text-[15px] font-extrabold text-[#142B50] tabular-nums">${formatRpCompact(ing.purchasePrice)}</p>
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="openRestockModal('${ing.id}')" title="Tambah Stok Bahan"
-                  class="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[11px] font-bold text-[#B45309] hover:bg-[#FDE68A] cursor-pointer">+ Stok</button>
-                <button type="button" onclick="editIngredient('${ing.id}')" title="Edit Bahan"
-                  class="px-2.5 py-1 rounded-lg bg-[#F4F6FA] text-[11px] font-bold text-[#142B50] hover:bg-[#E6EAF1] cursor-pointer">Edit</button>
-                <button type="button" onclick="deleteIngredient('${ing.id}')" title="Hapus Bahan"
-                  class="px-2 py-1 rounded-lg bg-[#FEE2E2] text-[11px] font-bold text-[#DC2626] hover:bg-[#FECACA] cursor-pointer">Hapus</button>
+        <div class="ingredient-card netto-card overflow-hidden p-0 flex flex-col sm:flex-row">
+          <!-- Panel Kiri Dark Navy -->
+          <div class="bg-[#0D1B34] text-white p-4 sm:p-5 sm:w-56 flex flex-col justify-between gap-3 shrink-0">
+            <div class="space-y-2.5">
+              <div class="w-8 h-8 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center text-[#F59E0B]">
+                <i data-lucide="coffee" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-[16px] font-extrabold text-white leading-snug truncate">${escapeHtml(ing.name)}</h3>
+                <p class="text-[11.5px] text-white/70 mt-0.5">${escapeHtml(ing.category)} &bull; Beli: ${ing.purchaseQty.toLocaleString("id-ID")} ${escapeHtml(ing.purchaseUnit)}</p>
               </div>
             </div>
-          </div>
-          <div class="border-t border-[#E6EAF1] mt-3 pt-2.5 grid grid-cols-3 gap-2 text-xs">
-            <div>
-              <p class="text-[10.5px] text-[#94A3B8]">Satuan Pakai</p>
-              <p class="font-bold text-[#0F172A] tabular-nums mt-0.5">${ing.baseQty.toLocaleString("id-ID")} ${escapeHtml(ing.baseUnit)}</p>
-            </div>
-            <div>
-              <p class="text-[10.5px] text-[#94A3B8]">Yield</p>
-              <p class="font-bold text-[#0F172A] tabular-nums mt-0.5">${ing.yieldPercent}%</p>
-            </div>
-            <div>
-              <p class="text-[10.5px] text-[#94A3B8]">Update</p>
-              <p class="font-bold text-[#0F172A] mt-0.5">${escapeHtml(latestUpdateDate)}</p>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-[#FBBF24] text-xs font-extrabold tabular-nums w-fit">
+              <i data-lucide="wallet" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>${formatRpCompact(ing.purchasePrice)}</span>
             </div>
           </div>
-          ${
-            history.length > 0
-              ? `<div class="mt-2.5 rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] px-3 py-2">
-                  <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-[#E6EAF1]">
-                    <span class="text-[10.5px] font-extrabold text-[#142B50]">Riwayat Tambah Stok (${history.length}x)</span>
-                    <div class="flex items-center gap-2">
-                      <span class="text-[10.5px] font-bold text-[#16A36A] tabular-nums">Total: +${totalAddedQty.toLocaleString("id-ID")} ${escapeHtml(ing.purchaseUnit)} (${formatRpCompact(totalAddedPrice)})</span>
-                      ${
-                        history.length > 1
-                          ? `<button type="button" onclick="this.closest('.ingredient-card').querySelectorAll('.restock-extra').forEach(el => el.classList.toggle('hidden')); this.textContent = this.textContent === 'Lihat semua' ? 'Ringkas' : 'Lihat semua';"
-                              class="text-[10.5px] font-bold text-[#1D3178] hover:underline cursor-pointer">Lihat semua</button>`
-                          : ""
-                      }
+
+          <!-- Panel Kanan Putih -->
+          <div class="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-3.5 bg-white min-w-0">
+            <div class="rounded-xl bg-[#DCFCE7]/85 border border-[#86EFAC] px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+                <i data-lucide="calculator" class="w-3.5 h-3.5 shrink-0"></i>
+                <span>Harga Bersih:</span>
+              </span>
+              <span class="text-sm font-extrabold text-[#166534] tabular-nums">${formatRpDecimal(ing.netUnitCost)} / ${escapeHtml(ing.baseUnit)}</span>
+            </div>
+
+            <div class="grid grid-cols-3 divide-x divide-[#E2E8F0] text-xs">
+              <div class="pr-2">
+                <p class="text-[10.5px] text-[#64748B]">Satuan Pakai</p>
+                <p class="font-extrabold text-[#0F172A] tabular-nums mt-0.5">${ing.baseQty.toLocaleString("id-ID")} ${escapeHtml(ing.baseUnit)}</p>
+              </div>
+              <div class="px-3">
+                <p class="text-[10.5px] text-[#64748B]">Yield</p>
+                <p class="font-extrabold text-[#16A36A] tabular-nums mt-0.5">${ing.yieldPercent}%</p>
+              </div>
+              <div class="pl-3">
+                <p class="text-[10.5px] text-[#64748B]">Update</p>
+                <p class="font-extrabold text-[#0F172A] tabular-nums mt-0.5">${escapeHtml(latestUpdateDate)}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 flex-wrap">
+              <button type="button" onclick="openRestockModal('${ing.id}')" title="Tambah Stok Bahan"
+                class="px-3.5 py-1.5 rounded-full bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[11.5px] font-bold text-[#166534] inline-flex items-center gap-1 cursor-pointer netto-transition">+ Stok</button>
+              <button type="button" onclick="editIngredient('${ing.id}')" title="Edit Bahan"
+                class="px-3.5 py-1.5 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11.5px] font-bold text-[#1D4ED8] inline-flex items-center gap-1 cursor-pointer netto-transition">
+                <i data-lucide="square-pen" class="w-3.5 h-3.5"></i>
+                <span>Edit</span>
+              </button>
+              <button type="button" onclick="deleteIngredient('${ing.id}')" title="Hapus Bahan"
+                class="px-3.5 py-1.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECACA] text-[11.5px] font-bold text-[#DC2626] inline-flex items-center gap-1 cursor-pointer netto-transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Hapus</span>
+              </button>
+            </div>
+            ${
+              history.length > 0
+                ? `<div class="rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] px-3 py-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-[#E6EAF1]">
+                      <span class="text-[10.5px] font-extrabold text-[#142B50]">Riwayat Tambah Stok (${history.length}x)</span>
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10.5px] font-bold text-[#16A36A] tabular-nums">Total: +${totalAddedQty.toLocaleString("id-ID")} ${escapeHtml(ing.purchaseUnit)} (${formatRpCompact(totalAddedPrice)})</span>
+                        ${
+                          history.length > 1
+                            ? `<button type="button" onclick="this.closest('.ingredient-card').querySelectorAll('.restock-extra').forEach(el => el.classList.toggle('hidden')); this.textContent = this.textContent === 'Lihat semua' ? 'Ringkas' : 'Lihat semua';"
+                                class="text-[10.5px] font-bold text-[#1D3178] hover:underline cursor-pointer">Lihat semua</button>`
+                            : ""
+                        }
+                      </div>
                     </div>
-                  </div>
-                  <div class="divide-y divide-[#E6EAF1]">${historyRowsHtml}</div>
-                </div>`
-              : ""
-          }
+                    <div class="divide-y divide-[#E6EAF1]">${historyRowsHtml}</div>
+                  </div>`
+                : ""
+            }
+          </div>
         </div>`;
       })
       .join("");
@@ -2574,8 +2832,14 @@
     const btnTables = document.getElementById("btnTabKasirTables");
     const activeCls = "px-4 py-2 rounded-xl text-xs font-bold bg-[#142B50] text-white shadow-xs cursor-pointer netto-transition inline-flex items-center gap-1.5";
     const inactiveCls = "px-4 py-2 rounded-xl text-xs font-bold text-[#64748B] hover:text-[#142B50] cursor-pointer netto-transition inline-flex items-center gap-1.5";
-    if (posPanel) posPanel.classList.toggle("hidden", kasirWorkspaceTab !== "pos");
-    if (tablesPanel) tablesPanel.classList.toggle("hidden", kasirWorkspaceTab !== "tables");
+    if (posPanel) {
+      posPanel.classList.toggle("hidden", kasirWorkspaceTab !== "pos");
+      posPanel.style.display = kasirWorkspaceTab === "pos" ? "" : "none";
+    }
+    if (tablesPanel) {
+      tablesPanel.classList.toggle("hidden", kasirWorkspaceTab !== "tables");
+      tablesPanel.style.display = kasirWorkspaceTab === "tables" ? "" : "none";
+    }
     if (btnPos) btnPos.className = kasirWorkspaceTab === "pos" ? activeCls : inactiveCls;
     if (btnTables) btnTables.className = kasirWorkspaceTab === "tables" ? activeCls : inactiveCls;
     if (kasirWorkspaceTab === "tables") renderActiveTablesAndKitchen();
@@ -3053,32 +3317,55 @@
     return err?.code === "PGRST204" || msg.includes("schema cache") || msg.includes("column");
   }
 
+  function extractMissingColumnName(err) {
+    const msg = String(err?.message || "");
+    const m = msg.match(/'([^']+)'\s+column/i) || msg.match(/column\s+"?([a-z0-9_]+)"?/i);
+    return m ? m[1] : null;
+  }
+
   async function insertSaleResilient(db, bizId, payload) {
-    const { data, error } = await db.from("sales").insert([payload]).select().single();
-    if (!error) {
-      saveSaleMeta(bizId, data.id, payload);
-      return data;
+    let attemptPayload = { ...payload };
+    let usedFallback = false;
+    for (let i = 0; i <= SALES_EXT_COLS.length; i += 1) {
+      const { data, error } = await db.from("sales").insert([attemptPayload]).select().single();
+      if (!error) {
+        saveSaleMeta(bizId, data.id, { ...payload, _fallback: usedFallback });
+        return data;
+      }
+      if (!isSchemaColError(error)) throw error;
+      usedFallback = true;
+      const missingCol = extractMissingColumnName(error);
+      if (missingCol && Object.prototype.hasOwnProperty.call(attemptPayload, missingCol)) {
+        delete attemptPayload[missingCol];
+      } else {
+        attemptPayload = stripExtSaleCols(attemptPayload);
+      }
     }
-    if (!isSchemaColError(error)) throw error;
-    const { data: fallbackData, error: fbErr } = await db
+    const { data: finalData, error: finalErr } = await db
       .from("sales")
       .insert([stripExtSaleCols(payload)])
       .select()
       .single();
-    if (fbErr) throw fbErr;
-    saveSaleMeta(bizId, fallbackData.id, payload);
-    return fallbackData;
+    if (finalErr) throw finalErr;
+    saveSaleMeta(bizId, finalData.id, { ...payload, _fallback: true });
+    return finalData;
   }
 
   async function updateSaleResilient(db, bizId, saleId, payload) {
     saveSaleMeta(bizId, saleId, payload);
-    const { error } = await db.from("sales").update(payload).eq("id", saleId).eq("business_id", bizId);
-    if (!error) return;
-    if (!isSchemaColError(error)) throw error;
-    const basePayload = stripExtSaleCols(payload);
-    if (Object.keys(basePayload).length === 0) return;
-    const { error: fbErr } = await db.from("sales").update(basePayload).eq("id", saleId).eq("business_id", bizId);
-    if (fbErr) throw fbErr;
+    let attemptPayload = { ...payload };
+    for (let i = 0; i <= SALES_EXT_COLS.length; i += 1) {
+      if (Object.keys(attemptPayload).length === 0) return;
+      const { error } = await db.from("sales").update(attemptPayload).eq("id", saleId).eq("business_id", bizId);
+      if (!error) return;
+      if (!isSchemaColError(error)) throw error;
+      const missingCol = extractMissingColumnName(error);
+      if (missingCol && Object.prototype.hasOwnProperty.call(attemptPayload, missingCol)) {
+        delete attemptPayload[missingCol];
+      } else {
+        attemptPayload = stripExtSaleCols(attemptPayload);
+      }
+    }
   }
 
   async function lockCartItemsHpp(db, items) {
@@ -3120,6 +3407,7 @@
     const note = (document.getElementById("kasirOrderNote")?.value || "").trim();
     const totals = getKasirTotals();
     const btn = document.getElementById("btnSaveOpenBill");
+    const origBtnHtml = btn ? btn.innerHTML : "";
     isSubmittingCheckout = true;
     if (btn) {
       btn.disabled = true;
@@ -3146,6 +3434,8 @@
           : null);
 
       let targetSaleId = existingBill ? existingBill.id : null;
+      let savedInvoiceNo = existingBill ? existingBill.invoiceNo : "";
+      let savedCreatedAt = existingBill ? existingBill.createdAt : new Date().toISOString();
       if (existingBill) {
         const mergedNote = [existingBill.note, note].filter(Boolean).join(" | ");
         await updateSaleResilient(db, biz.id, existingBill.id, {
@@ -3162,11 +3452,11 @@
           pbjt_amount: (existingBill.pbjtAmount || 0) + totals.pbjtAmount,
         });
       } else {
-        const invoiceNo = generateNextInvoiceNumber();
+        savedInvoiceNo = generateNextInvoiceNumber();
         const saleRow = await insertSaleResilient(db, biz.id, {
           business_id: biz.id,
           cashier_id: user.id,
-          invoice_number: invoiceNo,
+          invoice_number: savedInvoiceNo,
           channel: "offline",
           table_number: tableNumber,
           payment_status: "unpaid",
@@ -3180,6 +3470,7 @@
           note,
         });
         targetSaleId = saleRow.id;
+        savedCreatedAt = saleRow.created_at || savedCreatedAt;
         saveSaleMeta(biz.id, saleRow.id, {
           subtotal: totals.subtotal,
           discount: totals.discount,
@@ -3202,6 +3493,44 @@
       const { error: itemsErr } = await db.from("sale_items").insert(saleItemRows);
       if (itemsErr) throw itemsErr;
 
+      // Update optimistik ke runtime.transactions agar kartu meja langsung tampil seketika
+      if (existingBill) {
+        existingBill.grandTotal += totals.grandTotal;
+        existingBill.subtotal = (existingBill.subtotal || 0) + totals.subtotal;
+        existingBill.discount = (existingBill.discount || 0) + totals.discount;
+        existingBill.pbjtAmount = (existingBill.pbjtAmount || 0) + totals.pbjtAmount;
+        existingBill.orderStatus = "preparing";
+        existingBill.note = [existingBill.note, note].filter(Boolean).join(" | ");
+        existingBill.items = [...(existingBill.items || []), ...lockedItems];
+      } else {
+        runtime.transactions.unshift({
+          id: targetSaleId,
+          businessId: biz.id,
+          invoiceNo: savedInvoiceNo,
+          cashierId: user.id,
+          cashierName: user.name,
+          channel: "offline",
+          tableNumber,
+          paymentStatus: "unpaid",
+          orderStatus: "preparing",
+          paymentMethod: "Tunai",
+          paymentRef: "",
+          senderBank: "",
+          items: lockedItems,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          pbjtRate: totals.pbjtRatePercent,
+          pbjtAmount: totals.pbjtAmount,
+          grandTotal: totals.grandTotal,
+          totalHpp: normalizeRole(user.role) === "cashier" ? 0 : addedHpp,
+          profit: normalizeRole(user.role) === "cashier" ? 0 : addedProfit,
+          cashReceived: 0,
+          cashChange: 0,
+          note,
+          createdAt: savedCreatedAt,
+        });
+      }
+
       cart = [];
       activeOpenBillId = null;
       activeOpenBillMode = null;
@@ -3213,22 +3542,38 @@
       const discPctEl = document.getElementById("kasirDiscountPercentInput");
       if (discPctEl) discPctEl.value = "0";
 
-      await syncBusinessDataFromSupabase();
       renderCart();
       renderKasirHistory();
       renderActiveTablesAndKitchen();
       switchKasirWorkspaceTab("tables");
+      const okBanner = document.getElementById("activeTablesSuccess");
+      if (okBanner) {
+        okBanner.textContent = `Open Bill untuk ${tableNumber} berhasil disimpan ke Meja Aktif & Dapur.`;
+        okBanner.classList.remove("hidden");
+      }
+      document.getElementById("kasirActiveTablesPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      await syncBusinessDataFromSupabase();
+      renderActiveTablesAndKitchen();
+      renderKasirHistory();
     } catch (err) {
-      console.error("Gagal menyimpan Open Bill:", err);
+      console.error("Gagal menyimpan Open Bill:", {
+        message: err?.message,
+        code: err?.code,
+        details: err?.details,
+        hint: err?.hint,
+        raw: err,
+      });
       if (errBox) {
-        errBox.textContent = `Gagal menyimpan Open Bill: ${err.message || err}`;
+        errBox.textContent = `Gagal menyimpan Open Bill: ${err?.message || err}`;
         errBox.classList.remove("hidden");
+        errBox.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     } finally {
       isSubmittingCheckout = false;
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "Simpan Open Bill";
+        btn.innerHTML = origBtnHtml;
+        if (window.lucide) window.lucide.createIcons();
       }
     }
   }
@@ -3236,6 +3581,8 @@
   async function toggleOrderKitchenStatus(saleId, nextStatus) {
     const biz = getCurrentBusiness();
     if (!biz) return;
+    const errEl = document.getElementById("activeTablesError");
+    if (errEl) errEl.classList.add("hidden");
     try {
       const db = getDb();
       await updateSaleResilient(db, biz.id, saleId, { order_status: nextStatus });
@@ -3246,7 +3593,10 @@
       renderActiveTablesAndKitchen();
     } catch (err) {
       console.error("Gagal mengubah status dapur:", err);
-      alert(`Gagal memperbarui status dapur: ${err.message || err}`);
+      if (errEl) {
+        errEl.textContent = `Gagal memperbarui status dapur: ${err?.message || err}`;
+        errEl.classList.remove("hidden");
+      }
     }
   }
 
@@ -3273,6 +3623,7 @@
     if (tableSel) tableSel.value = bill.tableNumber || "Takeaway";
     switchKasirWorkspaceTab("pos");
     goToKasirStep("method");
+    document.getElementById("kasirStepMethod")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   let activeTablesFilter = "all";
@@ -3471,7 +3822,14 @@
     const isSettling = Boolean(activeOpenBillId && activeOpenBillMode === "settle");
     const settlingBill = isSettling ? getBizTransactions().find((t) => t.id === activeOpenBillId) : null;
     const totals = settlingBill
-      ? { subtotal: settlingBill.subtotal, discount: settlingBill.discount, pbjtRatePercent: 0, pbjtAmount: 0, netAfterDiscount: settlingBill.subtotal, grandTotal: settlingBill.grandTotal }
+      ? {
+          subtotal: settlingBill.subtotal,
+          discount: settlingBill.discount || 0,
+          pbjtRatePercent: settlingBill.pbjtRate || 0,
+          pbjtAmount: settlingBill.pbjtAmount || 0,
+          netAfterDiscount: settlingBill.subtotal - (settlingBill.discount || 0),
+          grandTotal: settlingBill.grandTotal,
+        }
       : getKasirTotals();
 
     if (!settlingBill && cart.length === 0) {
@@ -4684,6 +5042,14 @@
     toggleAuthTab,
     togglePasswordVisibility,
     submitAuthForm,
+    requestPasswordReset,
+    openChangePasswordModal,
+    closeChangePasswordModal,
+    submitChangePassword,
+    openDataSecurityModal,
+    closeDataSecurityModal,
+    exportBusinessBackupJson,
+    resyncBusinessDataFromModal,
     logoutUser,
     toggleEditProfil,
     saveProfilChanges,
@@ -4785,7 +5151,7 @@
       closeDesktopDrawer();
     }
     const switcher = document.getElementById("viewportModeSwitcher");
-    if (switcher) switcher.classList.toggle("hidden", !isDesktop);
+    if (switcher) switcher.classList.add("hidden");
     updateAllSlidingPills();
   }
 
@@ -4793,12 +5159,20 @@
 
   document.addEventListener("DOMContentLoaded", async () => {
     syncResponsiveMode();
+    if (window.supabaseClient?.auth?.onAuthStateChange) {
+      window.supabaseClient.auth.onAuthStateChange((event) => {
+        if (event === "PASSWORD_RECOVERY") {
+          openChangePasswordModal(true);
+        }
+      });
+    }
     const session = loadSession();
     if (session && session.user && session.business) {
       runtime.user = { ...session.user, role: normalizeRole(session.user.role) };
       runtime.business = session.business;
       applyRolePermissions();
       await syncBusinessDataFromSupabase();
+      subscribeRealtimeBusinessSync(session.business.id);
       navigateTo(getDefaultViewForRole(runtime.user.role));
     } else {
       applyRolePermissions();

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 
 <head>
@@ -253,6 +253,12 @@
                   <p id="authFormErrorText" class="text-xs font-semibold leading-snug"></p>
                 </div>
 
+                <div id="authFormSuccess"
+                  class="hidden mt-3.5 rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 p-3 flex items-start gap-2 text-[#166534]">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 mt-0.5 text-[#16A36A]"></i>
+                  <p id="authFormSuccessText" class="text-xs font-semibold leading-snug"></p>
+                </div>
+
                 <form onsubmit="submitAuthForm(event)" class="mt-4 space-y-3.5">
                   <!-- Extra fields saat tab Daftar aktif (PRD 7.1) -->
                   <div id="registerFields" class="hidden space-y-3.5">
@@ -313,8 +319,7 @@
                         class="w-4 h-4 rounded-full border-[#CBD5E1] text-[#142B50] focus:ring-[#142B50]" />
                       <span>Ingat saya</span>
                     </label>
-                    <a href="#"
-                      onclick="event.preventDefault(); alert('Link pemulihan password dikirim via Supabase Auth ke email Anda.');"
+                    <a href="#" id="btnForgotPassword" onclick="event.preventDefault(); requestPasswordReset();"
                       class="text-xs font-semibold text-[#1D3178] hover:text-[#142B50]">Lupa password?</a>
                   </div>
 
@@ -347,15 +352,11 @@
            2. VIEW: DASHBOARD OWNER (desain/Dashboard.png)
            ================================================================== -->
       <section id="view-dashboard" class="view-section active pb-24 lg:pb-8">
-        <!-- Hero Navy Header (Mobile & Tablet) -->
-        <div
-          class="netto-hero-navy text-white px-4 pt-4 pb-16 rounded-b-[28px] lg:rounded-none lg:px-6 lg:pt-6 lg:pb-14">
+        <!-- Mobile & Tablet Hero Header (hidden on Desktop lg+ because Desktop uses Row 1 Grid) -->
+        <div class="netto-hero-navy text-white px-4 pt-4 pb-16 rounded-b-[28px] lg:hidden">
           <!-- Top Header Seragam -->
           <div class="mobile-only-header flex items-center justify-between mb-5">
             <div class="flex items-center gap-2.5">
-              <button type="button" onclick="toggleDesktopDrawer()" title="Menu Navigasi"
-                class="hidden lg:flex w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 items-center justify-center text-white shrink-0 netto-transition"><i
-                  data-lucide="menu" class="w-4 h-4"></i></button>
               <div
                 class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F7BC44] to-[#E59412] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
                 <img src="assets/netto-logo.jpg" alt="NETTO" class="w-full h-full object-cover rounded-xl" />
@@ -382,165 +383,216 @@
             </div>
           </div>
 
-          <!-- Sapaan + Foto Kopi -->
-          <div class="relative flex items-center justify-between">
+          <!-- Sapaan + Foto Kopi (Mobile) -->
+          <div class="relative flex items-center justify-between gap-3">
             <div class="z-10 max-w-[62%]">
               <p class="text-xl font-semibold text-white/95 leading-snug">Selamat Pagi,</p>
               <h1 id="dashGreetingName" class="text-[28px] font-extrabold tracking-tight leading-tight">Pemilik!</h1>
-              <p class="text-xs text-white/75 mt-1.5 leading-relaxed">
+              <p class="text-xs text-white/80 mt-1.5 leading-relaxed">
                 Semoga hari ini penuh peluang untuk bisnis Anda.
               </p>
             </div>
-            <div class="absolute right-[-16px] top-[-10px] w-48 h-36 pointer-events-none">
+            <div class="w-28 h-24 rounded-2xl overflow-hidden border-2 border-white/20 shadow-lg shrink-0">
               <img src="https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=400&q=80"
-                alt="Es Kopi Susu" class="w-full h-full object-cover rounded-l-2xl hero-photo-mask opacity-90" />
+                alt="Es Kopi Susu" class="w-full h-full object-cover" />
             </div>
           </div>
         </div>
 
-        <!-- Konten Utama -->
-        <div class="px-4 lg:px-6 -mt-11 relative z-10 space-y-4">
+        <!-- Konten Utama Dashboard -->
+        <div class="px-4 lg:px-6 -mt-11 lg:mt-4 relative z-10 space-y-4">
 
-          <!-- Hero KPI Card (Total Business Revenue) -->
-          <div class="netto-kpi-card rounded-2xl p-4 sm:p-5 text-white border border-white/10">
-            <p class="text-[11px] font-semibold tracking-wider uppercase text-white/75">TOTAL BUSINESS REVENUE</p>
-            <p id="dashRevenueTotal"
-              class="text-[28px] sm:text-[30px] font-extrabold tracking-tight tabular-nums leading-tight mt-1">
-              Rp0</p>
-            <div class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#4ADE80]">
-              <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
-              <span id="dashRevenueDelta">Belum ada transaksi tercatat</span>
-            </div>
-          </div>
-
-          <!-- Ringkasan Bisnis Card + Chart.js -->
-          <div class="netto-card p-4">
-            <div class="flex items-center justify-between mb-3.5">
-              <div class="flex items-center gap-2">
-                <i data-lucide="bar-chart-2" class="w-4 h-4 text-[#142B50]"></i>
-                <h3 class="text-[15px] font-bold text-[#142B50]">Ringkasan Bisnis</h3>
-              </div>
-              <span
-                class="inline-flex items-center px-3 py-1 rounded-full bg-[#F4F6FA] border border-[#E6EAF1] text-[11px] font-semibold text-[#142B50]">
-                7 Hari Terakhir
-              </span>
-            </div>
-
-            <!-- 3 Metrik Ringkas -->
-            <div class="grid grid-cols-3 gap-2.5 mb-3.5 items-stretch">
-              <div class="flex flex-col justify-between">
-                <div>
-                  <div class="w-8 h-8 rounded-full bg-[#142B50] text-white flex items-center justify-center mb-2">
-                    <i data-lucide="shopping-bag" class="w-4 h-4"></i>
-                  </div>
-                  <p class="text-[11px] text-[#64748B] leading-tight min-h-[28px] flex items-start">Total Penjualan</p>
-                </div>
-                <div>
-                  <p id="dashSalesTotal"
-                    class="text-[12.5px] sm:text-[13.5px] font-extrabold text-[#142B50] tabular-nums whitespace-nowrap mt-0.5">
-                    Rp0</p>
-                  <span
-                    class="inline-flex items-center mt-1.5 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10px] font-bold whitespace-nowrap">0%</span>
-                </div>
-              </div>
-
-              <div class="flex flex-col justify-between">
-                <div>
-                  <div class="w-8 h-8 rounded-full bg-[#7C3AED] text-white flex items-center justify-center mb-2">
-                    <i data-lucide="file-text" class="w-4 h-4"></i>
-                  </div>
-                  <p class="text-[11px] text-[#64748B] leading-tight min-h-[28px] flex items-start">Jumlah Transaksi</p>
-                </div>
-                <div>
-                  <p id="dashTrxCount"
-                    class="text-[12.5px] sm:text-[13.5px] font-extrabold text-[#142B50] tabular-nums whitespace-nowrap mt-0.5">
-                    0 Transaksi</p>
-                  <span
-                    class="inline-flex items-center mt-1.5 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10px] font-bold whitespace-nowrap">0%</span>
-                </div>
-              </div>
-
-              <div class="flex flex-col justify-between">
-                <div>
-                  <div class="w-8 h-8 rounded-full bg-[#F0A522] text-white flex items-center justify-center mb-2">
-                    <i data-lucide="wallet" class="w-4 h-4"></i>
-                  </div>
-                  <p class="text-[11px] text-[#64748B] leading-tight min-h-[28px] flex items-start">Rata-rata Transaksi
-                  </p>
-                </div>
-                <div>
-                  <p id="dashAvgTrx"
-                    class="text-[12.5px] sm:text-[13.5px] font-extrabold text-[#142B50] tabular-nums whitespace-nowrap mt-0.5">
-                    Rp0</p>
-                  <span
-                    class="inline-flex items-center mt-1.5 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10px] font-bold whitespace-nowrap">0%</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Area Line Chart (Chart.js) -->
-            <div class="h-24 w-full">
-              <canvas id="businessSummaryChart"></canvas>
-            </div>
-          </div>
-
-          <!-- Banner Pantau Bahan Baku (mengarah ke view-bahan) -->
-          <div
-            class="netto-banner-amber rounded-2xl p-3.5 flex items-center justify-between gap-3 relative overflow-hidden">
-            <div class="flex items-start gap-2.5 z-10 flex-1 min-w-0">
-              <div
-                class="w-9 h-9 rounded-xl bg-white/85 text-[#D97706] flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="package-check" class="w-4 h-4"></i>
-              </div>
-              <div class="min-w-0">
-                <p class="text-[13px] font-bold text-[#78350F]">Periksa Stok Bahan Baku</p>
-                <p class="text-[11.5px] text-[#92400E] leading-snug mt-0.5">
-                  Pastikan stok kopi, susu, dan bahan utama mencukupi sebelum jam sibuk.
+          <!-- BARIS 1: Desktop Greeting Card (kiri) | Penjualan Navy Card (kanan) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <!-- Desktop Greeting Card (only lg+) -->
+            <div
+              class="hidden lg:flex lg:col-span-6 netto-hero-navy rounded-2xl p-6 text-white items-center justify-between gap-4 shadow-sm overflow-hidden relative">
+              <div class="z-10 max-w-[64%]">
+                <p class="text-lg font-semibold text-white/90 leading-snug">Selamat Pagi,</p>
+                <h1 class="text-[28px] font-extrabold tracking-tight leading-tight dash-greeting-mirror">Pemilik!</h1>
+                <p class="text-xs text-white/80 mt-2 leading-relaxed">
+                  Semoga hari ini penuh peluang untuk bisnis Anda.
                 </p>
               </div>
+              <div class="w-28 h-28 rounded-2xl overflow-hidden border-2 border-white/25 shadow-lg shrink-0">
+                <img src="https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=400&q=80"
+                  alt="Es Kopi Susu" class="w-full h-full object-cover" />
+              </div>
             </div>
-            <button onclick="navigateTo('view-bahan')"
-              class="z-10 shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-[#142B50] text-[11px] font-bold shadow-sm hover:bg-[#F8FAFC] whitespace-nowrap netto-transition">
-              <span>Cek Bahan</span>
-              <i data-lucide="arrow-right" class="w-3 h-3"></i>
-            </button>
+
+            <!-- Hero KPI Card (Total Penjualan Hari Ini) -->
+            <div
+              class="lg:col-span-6 netto-kpi-card rounded-2xl p-4 sm:p-5 lg:p-6 text-white border border-white/10 flex flex-col justify-between">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-semibold tracking-wider uppercase text-white/75">TOTAL PENJUALAN HARI INI</p>
+                <span
+                  class="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10.5px] font-semibold text-[#FBBF24]">Hari
+                  Ini</span>
+              </div>
+              <p id="dashRevenueTotal"
+                class="text-[28px] sm:text-[32px] font-extrabold tracking-tight tabular-nums leading-tight mt-1.5">
+                Rp0</p>
+              <div
+                class="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16A34A]/20 border border-[#4ADE80]/30 text-xs font-semibold text-[#4ADE80] w-fit">
+                <i data-lucide="trending-up" class="w-3.5 h-3.5 shrink-0"></i>
+                <span id="dashRevenueDelta">Belum ada transaksi tercatat</span>
+              </div>
+            </div>
           </div>
 
-          <!-- Grid Responsif Bawah: Stok Bahan Utama & Aktivitas Terbaru -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <!-- Kartu Putih Kiri: Stok Bahan Utama -->
-            <div class="netto-card p-4 flex flex-col justify-between">
-              <div class="flex items-center justify-between gap-2 mb-3.5">
+          <!-- BARIS 2: Kiri Ringkasan Bisnis + Chart | Kanan Cek Bahan + Stok Bahan Utama -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- Ringkasan Bisnis Card + Chart.js (Kiri) -->
+            <div class="lg:col-span-7 netto-card p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-3.5">
                 <div class="flex items-center gap-2">
-                  <i data-lucide="box" class="w-4 h-4 text-[#142B50] shrink-0"></i>
-                  <h4 class="text-[14px] font-bold text-[#142B50]">Stok Bahan Utama</h4>
+                  <i data-lucide="bar-chart-2" class="w-4 h-4 text-[#2563EB]"></i>
+                  <h3 class="text-[15px] font-bold text-[#0F172A]">Ringkasan Bisnis</h3>
+                </div>
+                <span
+                  class="inline-flex items-center px-3 py-1 rounded-full bg-[#F4F6FA] border border-[#E6EAF1] text-[11px] font-semibold text-[#142B50]">
+                  7 Hari Terakhir
+                </span>
+              </div>
+
+              <!-- 3 Metrik Ringkas Pastel -->
+              <div class="grid grid-cols-3 gap-2.5 mb-4 items-stretch">
+                <div class="rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] p-3 flex flex-col justify-between">
+                  <div>
+                    <div class="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center mb-2">
+                      <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i>
+                    </div>
+                    <p class="text-[10.5px] text-[#64748B] font-medium leading-tight">Total Penjualan</p>
+                  </div>
+                  <div class="mt-2">
+                    <p id="dashSalesTotal"
+                      class="text-[12.5px] sm:text-[14px] font-extrabold text-[#0F172A] tabular-nums whitespace-nowrap">
+                      Rp0</p>
+                    <span
+                      class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10px] font-bold whitespace-nowrap">0%</span>
+                  </div>
+                </div>
+
+                <div class="rounded-xl bg-[#F5F3FF] border border-[#EDE9FE] p-3 flex flex-col justify-between">
+                  <div>
+                    <div class="w-7 h-7 rounded-lg bg-[#7C3AED] text-white flex items-center justify-center mb-2">
+                      <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                    </div>
+                    <p class="text-[10.5px] text-[#64748B] font-medium leading-tight">Jumlah Transaksi</p>
+                  </div>
+                  <div class="mt-2">
+                    <p id="dashTrxCount"
+                      class="text-[12.5px] sm:text-[14px] font-extrabold text-[#0F172A] tabular-nums whitespace-nowrap">
+                      0 Transaksi</p>
+                    <span
+                      class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10px] font-bold whitespace-nowrap">0%</span>
+                  </div>
+                </div>
+
+                <div class="rounded-xl bg-[#FEF9C3]/60 border border-[#FDE68A] p-3 flex flex-col justify-between">
+                  <div>
+                    <div class="w-7 h-7 rounded-lg bg-[#F59E0B] text-white flex items-center justify-center mb-2">
+                      <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+                    </div>
+                    <p class="text-[10.5px] text-[#64748B] font-medium leading-tight">Rata-rata Transaksi</p>
+                  </div>
+                  <div class="mt-2">
+                    <p id="dashAvgTrx"
+                      class="text-[12.5px] sm:text-[14px] font-extrabold text-[#0F172A] tabular-nums whitespace-nowrap">
+                      Rp0</p>
+                    <span
+                      class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10px] font-bold whitespace-nowrap">0%</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Area Line Chart (Chart.js) -->
+              <div class="h-28 w-full">
+                <canvas id="businessSummaryChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Kolom Kanan: Banner Cek Bahan + Stok Bahan Utama -->
+            <div class="lg:col-span-5 space-y-4">
+              <!-- Banner Pantau Bahan Baku -->
+              <div
+                class="netto-banner-amber rounded-2xl p-4 flex items-center justify-between gap-3 relative overflow-hidden">
+                <div class="flex items-start gap-3 z-10 flex-1 min-w-0">
+                  <div
+                    class="w-9 h-9 rounded-xl bg-white/90 text-[#D97706] flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                    <i data-lucide="package-check" class="w-4 h-4"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-[13px] font-bold text-[#78350F]">Periksa Stok Bahan Baku</p>
+                    <p class="text-[11.5px] text-[#92400E] leading-snug mt-0.5">
+                      Pastikan stok kopi, susu, dan bahan utama mencukupi sebelum jam sibuk.
+                    </p>
+                  </div>
                 </div>
                 <button onclick="navigateTo('view-bahan')"
-                  class="text-[11px] font-semibold text-[#64748B] hover:text-[#142B50] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                  <span>Lihat Semua</span>
+                  class="z-10 shrink-0 inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-[11px] font-bold shadow-sm whitespace-nowrap netto-transition">
+                  <span>Cek Bahan</span>
                   <i data-lucide="arrow-right" class="w-3 h-3"></i>
                 </button>
               </div>
 
-              <div id="dashIngredientsList" class="space-y-2.5">
-                <p class="text-xs text-[#64748B] py-4 text-center">Belum ada bahan baku.</p>
+              <!-- Kartu Putih: Stok Bahan Utama -->
+              <div class="netto-card p-4 sm:p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-2 mb-3.5">
+                  <div class="flex items-center gap-2">
+                    <i data-lucide="box" class="w-4 h-4 text-[#2563EB] shrink-0"></i>
+                    <h4 class="text-[14px] font-bold text-[#0F172A]">Stok Bahan Utama</h4>
+                  </div>
+                  <button onclick="navigateTo('view-bahan')"
+                    class="text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <span>Lihat Semua</span>
+                    <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                  </button>
+                </div>
+
+                <div id="dashIngredientsList" class="space-y-2.5">
+                  <div class="rounded-xl border border-[#E6EAF1] bg-[#F8FAFC] p-4 flex items-center gap-3.5">
+                    <div
+                      class="w-12 h-12 rounded-xl bg-white border border-[#E6EAF1] flex items-center justify-center shrink-0 text-[#D97706]">
+                      <i data-lucide="coffee" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="text-[13px] font-bold text-[#0F172A]">Belum ada bahan baku</p>
+                      <p class="text-[11.5px] text-[#64748B] mt-0.5">Klik Lihat Semua untuk menambahkan.</p>
+                      <button type="button" onclick="navigateTo('view-bahan')"
+                        class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[11px] font-bold text-[#0F172A] hover:bg-[#F1F5F9] netto-transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>Tambah Bahan</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
+          </div>
 
-            <!-- Kartu Gelap Kanan: Aktivitas Terbaru -->
-            <div class="rounded-2xl bg-[#142B50] text-white p-4 flex flex-col justify-between shadow-sm">
-              <div class="flex items-center justify-between gap-2 mb-3.5">
-                <div class="flex items-center gap-2">
-                  <i data-lucide="zap" class="w-4 h-4 text-[#F0A522] shrink-0"></i>
-                  <h4 class="text-[14px] font-bold">Aktivitas Terbaru</h4>
-                </div>
-                <button onclick="navigateTo('view-laporan')"
-                  class="text-[11px] font-medium text-white/75 hover:text-white whitespace-nowrap shrink-0">Lihat
-                  Semua</button>
+          <!-- BARIS 3: Kartu Putih Full-Width: Aktivitas Terbaru -->
+          <div class="netto-card p-4 sm:p-5 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2 mb-3.5">
+              <div class="flex items-center gap-2">
+                <i data-lucide="zap" class="w-4 h-4 text-[#2563EB] shrink-0"></i>
+                <h4 class="text-[14px] font-bold text-[#0F172A]">Aktivitas Terbaru</h4>
               </div>
+              <button onclick="navigateTo('view-laporan')"
+                class="text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] whitespace-nowrap shrink-0">Lihat
+                Semua</button>
+            </div>
 
-              <div id="dashActivityList" class="space-y-3.5 relative pl-4 border-l border-white/15 ml-1.5">
-                <p class="text-xs text-white/70 py-2">Belum ada aktivitas transaksi atau stok.</p>
+            <div id="dashActivityList" class="space-y-3 relative pl-4 border-l border-[#E2E8F0] ml-1.5">
+              <div class="rounded-xl border border-[#E6EAF1] bg-[#F8FAFC] p-4 flex items-center gap-3.5 -ml-4">
+                <div
+                  class="w-10 h-10 rounded-xl bg-white border border-[#E6EAF1] flex items-center justify-center shrink-0 text-[#64748B]">
+                  <i data-lucide="receipt" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <p class="text-[13px] font-bold text-[#0F172A]">Belum ada aktivitas transaksi.</p>
+                  <p class="text-[11.5px] text-[#64748B] mt-0.5">Transaksi hari ini akan muncul di sini.</p>
+                </div>
               </div>
             </div>
           </div>
@@ -1004,14 +1056,11 @@
            5B. VIEW: KATALOG PRODUK (desain/produk.jpg)
            ================================================================== -->
       <section id="view-produk" class="view-section pb-24 lg:pb-8">
-        <!-- Navy Header Katalog Produk -->
-        <div class="netto-hero-navy text-white px-4 pt-4 pb-5 lg:px-6">
-          <!-- Top Header Seragam -->
-          <div class="mobile-only-header flex items-center justify-between mb-5">
+        <!-- Header & 2 KPI Atas (1 Blok Responsif agar #prodTotalCount & #prodAvgMargin tetap unik) -->
+        <div class="netto-hero-navy lg:bg-none lg:bg-transparent text-white px-4 pt-4 pb-5 rounded-b-[28px] lg:rounded-none lg:px-6 lg:pt-4 lg:pb-0">
+          <!-- Top Header Seragam (Mobile) -->
+          <div class="mobile-only-header flex items-center justify-between mb-5 lg:hidden">
             <div class="flex items-center gap-2.5">
-              <button type="button" onclick="toggleDesktopDrawer()" title="Menu Navigasi"
-                class="hidden lg:flex w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 items-center justify-center text-white shrink-0 netto-transition"><i
-                  data-lucide="menu" class="w-4 h-4"></i></button>
               <div
                 class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F7BC44] to-[#E59412] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
                 <img src="assets/netto-logo.jpg" alt="NETTO" class="w-full h-full object-cover rounded-xl" />
@@ -1038,34 +1087,51 @@
             </div>
           </div>
 
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-[10.5px] font-semibold tracking-wider uppercase text-white/60">NETTO POS / KATALOG</p>
-              <h1 class="text-[26px] font-extrabold tracking-tight leading-tight mt-0.5">Produk</h1>
-              <p class="text-xs text-white/75 mt-0.5">Kelola menu, resep, dan keuntungan.</p>
-            </div>
-            <div
-              class="w-10 h-10 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center shrink-0">
-              <i data-lucide="utensils" class="w-5 h-5 text-[#F0A522]"></i>
-            </div>
-          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <!-- Hero Kiri (Mobile: full dalam header biru | Desktop: Card Biru 8 kolom) -->
+            <div class="lg:col-span-8 lg:netto-hero-navy lg:rounded-2xl lg:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 relative overflow-hidden">
+              <div class="flex items-start justify-between gap-3 lg:max-w-[55%]">
+                <div>
+                  <p class="text-[10.5px] font-semibold tracking-wider uppercase text-white/70">NETTO POS / KATALOG</p>
+                  <h1 class="text-[26px] font-extrabold tracking-tight leading-tight mt-0.5">Produk</h1>
+                  <p class="text-xs text-white/80 mt-0.5">Kelola menu, resep, dan keuntungan.</p>
+                </div>
+                <div
+                  class="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 lg:hidden">
+                  <i data-lucide="utensils" class="w-5 h-5 text-[#FBBF24]"></i>
+                </div>
+              </div>
 
-          <!-- Hero Photo -->
-          <div class="mt-3.5 rounded-2xl overflow-hidden border border-white/10 h-44 lg:h-52 relative bg-[#0F2240]">
-            <img src="https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=900&q=80"
-              alt="Katalog Menu Minuman dan Makanan" class="w-full h-full object-cover" />
-          </div>
-
-          <!-- Bottom Summary Row -->
-          <div class="mt-4 flex items-end justify-between gap-3">
-            <div>
-              <p class="text-[11px] text-white/70">Total produk aktif</p>
-              <p id="prodTotalCount" class="text-[22px] font-extrabold tracking-tight leading-tight mt-0.5">0 Produk</p>
+              <!-- Hero Photo -->
+              <div class="rounded-2xl overflow-hidden border border-white/15 h-44 lg:h-32 lg:w-64 relative bg-[#0F2240] shrink-0">
+                <img src="https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=900&q=80"
+                  alt="Katalog Menu Minuman dan Makanan" class="w-full h-full object-cover" />
+                <div class="hidden lg:flex absolute top-2 right-2 w-8 h-8 rounded-lg bg-[#0F172A]/75 border border-white/15 items-center justify-center">
+                  <i data-lucide="utensils" class="w-4 h-4 text-[#FBBF24]"></i>
+                </div>
+              </div>
             </div>
-            <div class="rounded-xl bg-white/10 border border-white/10 px-3.5 py-2 text-right">
-              <p class="text-[10.5px] text-white/75">Rata-rata margin</p>
-              <p id="prodAvgMargin" class="text-[18px] font-extrabold text-[#F0A522] tabular-nums leading-tight mt-0.5">
-                0%</p>
+
+            <!-- 2 KPI Kanan (Mobile: 2 kotak glass di dalam header biru | Desktop: Card Dark Navy 4 kolom) -->
+            <div class="lg:col-span-4 lg:netto-kpi-card lg:rounded-2xl lg:p-5 lg:border lg:border-white/10 grid grid-cols-2 gap-2.5 lg:gap-3 items-stretch">
+              <div class="rounded-xl bg-white/10 lg:bg-white/5 border border-white/15 lg:border-white/10 px-3.5 py-2.5 lg:p-3 flex flex-col justify-between">
+                <div class="hidden lg:flex w-8 h-8 rounded-lg bg-white/10 items-center justify-center text-[#93C5FD]">
+                  <i data-lucide="box" class="w-4 h-4"></i>
+                </div>
+                <div class="lg:mt-2">
+                  <p class="text-[10.5px] text-white/75">Total produk aktif</p>
+                  <p id="prodTotalCount" class="text-[18px] font-extrabold tracking-tight leading-tight mt-0.5">0 Produk</p>
+                </div>
+              </div>
+              <div class="rounded-xl bg-white/10 lg:bg-white/5 border border-white/15 lg:border-[#F59E0B]/30 px-3.5 py-2.5 lg:p-3 flex flex-col justify-between">
+                <div class="hidden lg:flex w-8 h-8 rounded-lg bg-[#F59E0B]/20 items-center justify-center text-[#FBBF24]">
+                  <i data-lucide="percent" class="w-4 h-4"></i>
+                </div>
+                <div class="lg:mt-2">
+                  <p class="text-[10.5px] text-white/75">Rata-rata margin</p>
+                  <p id="prodAvgMargin" class="text-[18px] font-extrabold text-[#FBBF24] tabular-nums leading-tight mt-0.5">0%</p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1073,15 +1139,21 @@
         <!-- Konten Katalog Produk -->
         <div class="px-4 lg:px-6 py-4 space-y-3.5">
 
-          <!-- 2 Kartu Ringkasan -->
+          <!-- 2 Kartu Status Ringkasan -->
           <div class="grid grid-cols-2 gap-3">
-            <div class="netto-card p-3.5">
-              <p class="text-[11px] text-[#64748B]">Produk dengan resep</p>
+            <div class="rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] p-3.5 sm:p-4">
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[#2563EB]">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                <span>Produk dengan resep</span>
+              </div>
               <p id="prodBomSummaryCount" class="text-[22px] font-extrabold text-[#0F172A] tabular-nums mt-1">0</p>
               <p class="text-[11px] text-[#64748B] mt-0.5">Sudah memiliki BOM</p>
             </div>
-            <div class="rounded-2xl bg-[#FEF3C7]/75 border border-[#F59E0B]/20 p-3.5">
-              <p class="text-[11px] text-[#92400E]">Perlu evaluasi margin</p>
+            <div class="rounded-2xl bg-[#FEF9C3]/75 border border-[#FDE68A] p-3.5 sm:p-4">
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[#B45309]">
+                <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                <span>Perlu evaluasi margin</span>
+              </div>
               <p id="prodEvalSummaryCount" class="text-[22px] font-extrabold text-[#B45309] tabular-nums mt-1">0 Produk
               </p>
               <p class="text-[11px] text-[#92400E] mt-0.5">Periksa harga jual</p>
@@ -1092,39 +1164,44 @@
           <div class="flex items-center justify-between pt-1">
             <h2 class="text-[15px] font-extrabold text-[#0F172A]">Katalog Produk</h2>
             <button onclick="openAddProductForm()"
-              class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#EA580C] hover:bg-[#DC4E07] text-white text-xs font-bold shadow-sm netto-transition">
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EA580C] hover:bg-[#DC4E07] text-white text-xs font-bold shadow-sm netto-transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               <span>Tambah Produk</span>
             </button>
           </div>
 
-          <!-- Search Produk -->
-          <div class="relative">
-            <i data-lucide="search" class="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="text" id="productSearch" oninput="filterProducts()" placeholder="Cari nama produk..."
-              class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white border border-[#E6EAF1] text-sm placeholder-[#94A3B8] focus:outline-none focus:border-[#142B50]" />
-            <button type="button"
-              class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#142B50]">
-              <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
-            </button>
-          </div>
+          <!-- Toolbar Search + Filter + Chip Filter Kategori -->
+          <div class="flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div class="flex items-center gap-2 lg:w-[360px] shrink-0">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="productSearch" oninput="filterProducts()" placeholder="Cari nama produk..."
+                  class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#E6EAF1] text-sm placeholder-[#94A3B8] focus:outline-none focus:border-[#2563EB]" />
+              </div>
+              <button type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#E6EAF1] text-xs font-semibold text-[#142B50] shrink-0">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span>Filter</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
 
-          <!-- Chip Filter Kategori -->
-          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" id="productChips">
-            <button onclick="selectProductChip(this, 'Semua')"
-              class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#0F172A] text-white shrink-0 netto-transition">Semua</button>
-            <button onclick="selectProductChip(this, 'Coffee')"
-              class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 netto-transition">Coffee</button>
-            <button onclick="selectProductChip(this, 'Non Coffee')"
-              class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 netto-transition">Non
-              Coffee</button>
-            <button onclick="selectProductChip(this, 'Food')"
-              class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 netto-transition">Food</button>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" id="productChips">
+              <button onclick="selectProductChip(this, 'Semua')"
+                class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#0F172A] text-white shrink-0 netto-transition">Semua</button>
+              <button onclick="selectProductChip(this, 'Coffee')"
+                class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] shrink-0 netto-transition">Coffee</button>
+              <button onclick="selectProductChip(this, 'Non Coffee')"
+                class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] shrink-0 netto-transition">Non
+                Coffee</button>
+              <button onclick="selectProductChip(this, 'Food')"
+                class="prod-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FCE7F3] border border-[#FBCFE8] text-[#BE185D] shrink-0 netto-transition">Food</button>
+            </div>
           </div>
 
           <!-- Count & Sort -->
           <div class="flex items-center justify-between text-[11px] text-[#64748B]">
-            <span id="productCountText">5 produk ditemukan</span>
+            <span id="productCountText">0 produk ditemukan</span>
             <span>Urut: Terbaru</span>
           </div>
 
@@ -2359,14 +2436,11 @@
            7. VIEW: POS / KASIR (desain/kasir.jpg, PRD 7.6 & 7.7, agent.md)
            ================================================================== -->
       <section id="view-kasir" class="view-section pb-24 lg:pb-10">
-        <!-- Navy Kasir Header -->
-        <div class="netto-hero-navy text-white px-4 pt-4 pb-5 lg:px-6">
-          <!-- Top Header Seragam -->
-          <div class="mobile-only-header flex items-center justify-between mb-5">
+        <!-- Header Kasir Responsif (Mobile: full rounded-b | Desktop: card biru horizontal) -->
+        <div class="netto-hero-navy text-white px-4 pt-4 pb-5 rounded-b-[28px] lg:rounded-2xl lg:mx-6 lg:mt-4 lg:p-5">
+          <!-- Top Header Seragam (Mobile) -->
+          <div class="mobile-only-header flex items-center justify-between mb-5 lg:hidden">
             <div class="flex items-center gap-2.5">
-              <button type="button" onclick="toggleDesktopDrawer()" title="Menu Navigasi"
-                class="hidden lg:flex w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 items-center justify-center text-white shrink-0 netto-transition"><i
-                  data-lucide="menu" class="w-4 h-4"></i></button>
               <div
                 class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F7BC44] to-[#E59412] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
                 <img src="assets/netto-logo.jpg" alt="NETTO" class="w-full h-full object-cover rounded-xl" />
@@ -2393,23 +2467,25 @@
             </div>
           </div>
 
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-[10.5px] font-semibold tracking-wider uppercase text-white/60">NETTO POS / PENJUALAN</p>
-              <h1 class="text-[26px] font-extrabold tracking-tight leading-tight mt-0.5">Kasir</h1>
-              <p class="text-xs text-white/75 mt-0.5">Buat transaksi penjualan</p>
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+            <div class="flex items-start justify-between gap-3 lg:flex-1">
+              <div>
+                <p class="text-[10.5px] font-semibold tracking-wider uppercase text-white/70">NETTO POS / PENJUALAN</p>
+                <h1 class="text-[26px] font-extrabold tracking-tight leading-tight mt-0.5">Kasir</h1>
+                <p class="text-xs text-white/80 mt-0.5">Buat transaksi penjualan</p>
+              </div>
+              <div class="rounded-xl bg-white/10 border border-white/15 px-3.5 py-2 text-center shrink-0">
+                <i data-lucide="shopping-bag" class="w-4 h-4 text-[#FBBF24] mx-auto"></i>
+                <p id="kasirHeaderCount" class="text-xs font-extrabold text-white tabular-nums mt-0.5">0</p>
+                <p class="text-[9.5px] text-white/75 leading-none">item</p>
+              </div>
             </div>
-            <div class="rounded-xl bg-white/10 border border-white/10 px-3 py-2 text-center shrink-0">
-              <i data-lucide="shopping-bag" class="w-4 h-4 text-[#F0A522] mx-auto"></i>
-              <p id="kasirHeaderCount" class="text-xs font-extrabold text-white tabular-nums mt-0.5">0</p>
-              <p class="text-[9.5px] text-white/70 leading-none">item</p>
-            </div>
-          </div>
 
-          <!-- Hero Coffee Bar Photo -->
-          <div class="mt-3.5 rounded-2xl overflow-hidden border border-white/10 h-36 lg:h-44 relative bg-[#0F2240]">
-            <img src="https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=900&q=80"
-              alt="Outlet Kasir Coffee Bar" class="w-full h-full object-cover" />
+            <!-- Hero Coffee Bar Photo -->
+            <div class="rounded-2xl overflow-hidden border border-white/15 h-36 lg:h-24 lg:w-64 relative bg-[#0F2240] shrink-0">
+              <img src="https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=900&q=80"
+                alt="Outlet Kasir Coffee Bar" class="w-full h-full object-cover" />
+            </div>
           </div>
         </div>
 
@@ -2509,28 +2585,36 @@
               Bayar</button>
           </div>
 
+          <div id="activeTablesSuccess"
+            class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 p-3 text-xs font-semibold text-[#166534]">
+          </div>
+
+          <div id="activeTablesError"
+            class="hidden rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 p-3 text-xs font-semibold text-[#DC2626]">
+          </div>
+
           <div id="activeTablesList" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div class="netto-card p-8 text-center text-xs text-[#64748B]">Belum ada meja aktif atau antrean dapur.
             </div>
           </div>
         </div>
 
-        <!-- Konten 1 Kolom Mobile / 2 Kolom Desktop -->
-        <div id="kasirPosPanel" class="px-4 lg:px-6 py-4 lg:grid lg:grid-cols-12 lg:gap-5 space-y-4 lg:space-y-0">
+        <!-- Konten 1 Kolom Mobile / 3 Kolom Desktop -->
+        <div id="kasirPosPanel" class="px-4 lg:px-6 py-4 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start space-y-4 lg:space-y-0">
 
-          <!-- PANEL KIRI: Pilih Produk -->
-          <div class="lg:col-span-7 space-y-3">
+          <!-- KOLOM 1 (KIRI): Pilih Produk -->
+          <div class="lg:col-span-4 netto-card p-4 space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="text-[15px] font-extrabold text-[#0F172A]">Pilih Produk</h2>
               <span id="kasirProdCount"
-                class="px-2.5 py-0.5 rounded-full bg-[#E0E7FF] text-[#1D3178] text-[10.5px] font-bold">0 produk</span>
+                class="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[10.5px] font-bold">0 produk</span>
             </div>
 
             <!-- Search Produk Kasir -->
             <div class="relative">
               <i data-lucide="search" class="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
               <input type="text" id="kasirSearch" oninput="filterKasirProducts()" placeholder="Cari nama produk..."
-                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#E6EAF1] text-sm placeholder-[#94A3B8] focus:outline-none focus:border-[#142B50]" />
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] text-sm placeholder-[#94A3B8] focus:outline-none focus:border-[#2563EB] focus:bg-white" />
             </div>
 
             <!-- Chip Kategori Kasir -->
@@ -2538,29 +2622,29 @@
               <button type="button" onclick="selectKasirChip(this, 'Semua')"
                 class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#0F172A] text-white shrink-0 netto-transition">Semua</button>
               <button type="button" onclick="selectKasirChip(this, 'Coffee')"
-                class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 netto-transition">Coffee</button>
+                class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] shrink-0 netto-transition">Coffee</button>
               <button type="button" onclick="selectKasirChip(this, 'Non Coffee')"
-                class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 netto-transition">Non
+                class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] shrink-0 netto-transition">Non
                 Coffee</button>
               <button type="button" onclick="selectKasirChip(this, 'Food')"
-                class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-white border border-[#E6EAF1] text-[#334155] shrink-0 netto-transition">Food</button>
+                class="kasir-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FCE7F3] border border-[#FBCFE8] text-[#BE185D] shrink-0 netto-transition">Food</button>
             </div>
 
             <!-- Grid Katalog 2 Kolom (Tanpa HPP / Margin demi keamanan role Kasir) -->
-            <div id="kasirCatalogGrid" class="grid grid-cols-2 gap-3">
-              <div class="col-span-2 netto-card p-6 text-center text-xs text-[#64748B]">Belum ada produk tersedia.</div>
+            <div id="kasirCatalogGrid" class="grid grid-cols-2 gap-2.5">
+              <div class="col-span-2 p-6 text-center text-xs text-[#64748B]">Belum ada produk tersedia.</div>
             </div>
           </div>
 
-          <!-- PANEL KANAN: Alur Pembayaran PBJT (desain/Alur Pembayaran.png, PRD 7.6) -->
-          <div class="lg:col-span-5 space-y-3.5">
+          <!-- KOLOM 2 (TENGAH): Keranjang PBJT & Alur Pembayaran -->
+          <div class="lg:col-span-4 space-y-3.5">
 
             <!-- STEP 1: KERANJANG PBJT -->
             <div id="kasirStepCart" class="netto-card overflow-hidden">
               <!-- Navy Header Keranjang PBJT -->
-              <div class="bg-[#142B50] text-white px-4 py-3 flex items-center justify-between">
+              <div class="bg-[#0D1B34] text-white px-4 py-3 flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <i data-lucide="shopping-bag" class="w-4 h-4 text-[#F0A522]"></i>
+                  <i data-lucide="shopping-bag" class="w-4 h-4 text-[#FBBF24]"></i>
                   <h2 class="text-sm font-extrabold">Keranjang PBJT</h2>
                   <span id="cartItemCount" class="px-2 py-0.5 rounded-full bg-white/15 text-[10.5px] font-bold">0
                     item</span>
@@ -2689,14 +2773,14 @@
                   class="hidden rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 p-2.5 text-xs font-semibold text-[#DC2626]">
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="grid grid-cols-1 gap-2">
                   <button type="button" id="btnSaveOpenBill" onclick="saveOpenBill()"
-                    class="w-full py-3 rounded-full bg-[#142B50] hover:bg-[#0F2240] disabled:opacity-60 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer netto-transition">
+                    class="w-full py-3 rounded-xl bg-[#0D1B34] hover:bg-[#142B50] disabled:opacity-60 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer netto-transition">
                     <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
                     <span>Simpan Open Bill</span>
                   </button>
                   <button type="button" onclick="goToKasirStep('method')"
-                    class="w-full py-3 rounded-full bg-[#F0A522] hover:bg-[#DC9214] text-[#142B50] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer netto-transition">
+                    class="w-full py-3 rounded-xl bg-[#EA580C] hover:bg-[#DC4E07] text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer netto-transition">
                     <i data-lucide="credit-card" class="w-4 h-4"></i>
                     <span>Bayar Langsung</span>
                   </button>
@@ -3026,22 +3110,42 @@
               </div>
               <div class="h-3 bg-[#142B50]"></div>
             </div>
+          </div>
 
-            <!-- Riwayat Transaksi Kasir (PRD 7.7 - Tanpa HPP & Laba) -->
-            <div class="netto-card p-4 space-y-2.5">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#64748B]">Riwayat Transaksi Hari Ini
+          <!-- KOLOM 3 (KANAN): Riwayat Transaksi Kasir (PRD 7.7 - Tanpa HPP & Laba) -->
+          <div class="lg:col-span-4 space-y-3">
+            <div class="netto-card p-4 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">Riwayat Transaksi Hari Ini
                 </h3>
-                <span id="kasirHistoryCount" class="text-[11px] font-bold text-[#142B50]">0 transaksi</span>
+                <span id="kasirHistoryCount"
+                  class="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[10.5px] font-bold shrink-0">0 transaksi</span>
               </div>
-              <div id="kasirHistoryList" class="divide-y divide-[#E6EAF1] text-xs">
+
+              <!-- Filter Metode Bayar -->
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="kasirHistoryFilters">
+                <button type="button"
+                  onclick="document.querySelectorAll('#kasirHistoryFilters button').forEach(b=>b.className='px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F8FAFC] border border-[#E6EAF1] text-[#475569] shrink-0');this.className='px-3 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white shrink-0';document.querySelectorAll('#kasirHistoryList > div').forEach(el=>el.classList.remove('hidden'));"
+                  class="px-3 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white shrink-0">Semua</button>
+                <button type="button"
+                  onclick="document.querySelectorAll('#kasirHistoryFilters button').forEach(b=>b.className='px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F8FAFC] border border-[#E6EAF1] text-[#475569] shrink-0');this.className='px-3 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white shrink-0';document.querySelectorAll('#kasirHistoryList > div').forEach(el=>el.classList.toggle('hidden', !el.textContent.includes('Tunai')));"
+                  class="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#EFF6FF] border border-[#DBEAFE] text-[#2563EB] shrink-0">Tunai</button>
+                <button type="button"
+                  onclick="document.querySelectorAll('#kasirHistoryFilters button').forEach(b=>b.className='px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F8FAFC] border border-[#E6EAF1] text-[#475569] shrink-0');this.className='px-3 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white shrink-0';document.querySelectorAll('#kasirHistoryList > div').forEach(el=>el.classList.toggle('hidden', !el.textContent.includes('QRIS')));"
+                  class="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F5F3FF] border border-[#EDE9FE] text-[#7C3AED] shrink-0">QRIS</button>
+                <button type="button"
+                  onclick="document.querySelectorAll('#kasirHistoryFilters button').forEach(b=>b.className='px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F8FAFC] border border-[#E6EAF1] text-[#475569] shrink-0');this.className='px-3 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white shrink-0';document.querySelectorAll('#kasirHistoryList > div').forEach(el=>el.classList.toggle('hidden', !el.textContent.includes('Open Bill')));"
+                  class="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] shrink-0">Open Bill</button>
+              </div>
+
+              <div id="kasirHistoryList" class="divide-y divide-[#F1F5F9] text-xs max-h-[540px] overflow-y-auto pr-1">
                 <p class="py-3 text-center text-xs text-[#64748B]">Belum ada transaksi hari ini.</p>
               </div>
-            </div>
 
-            <p class="text-[10.5px] text-[#94A3B8] leading-relaxed">
-              Catatan: PBJT ditambahkan pada transaksi outlet sesuai profil pajak daerah yang berlaku.
-            </p>
+              <p class="text-[10.5px] text-[#94A3B8] leading-relaxed pt-2 border-t border-[#F1F5F9]">
+                Catatan: PBJT ditambahkan pada transaksi outlet sesuai profil pajak daerah yang berlaku.
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -3089,26 +3193,33 @@
                 <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
               </div>
               <div>
-                <h1 class="text-lg font-extrabold text-[#142B50] leading-tight">Laporan Usaha</h1>
-                <p class="text-[11px] text-[#64748B]">Pantau performa bisnis Anda dengan laporan lengkap dan akurat.</p>
+                <h1 class="text-lg lg:text-2xl font-extrabold text-[#142B50] leading-tight">Laporan Usaha</h1>
+                <p class="text-[11px] lg:text-xs text-[#64748B]">Pantau performa bisnis Anda dengan laporan lengkap dan akurat.</p>
               </div>
             </div>
 
-            <div class="flex items-center gap-2 bg-white border border-[#E6EAF1] rounded-full px-3 py-1.5 shadow-sm">
-              <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#142B50]"></i>
-              <select id="laporanPeriodSelect" onchange="updateLaporanFilters()"
-                class="bg-transparent text-xs font-bold text-[#142B50] focus:outline-none cursor-pointer">
-                <option value="Harian">Hari Ini</option>
-                <option value="Mingguan">7 Hari Terakhir</option>
-                <option value="30 Hari Terakhir" selected>30 Hari Terakhir</option>
-                <option value="Bulanan">Bulan Ini</option>
-                <option value="Tahunan">Tahun Ini</option>
-              </select>
+            <div class="flex items-center gap-2.5">
+              <div class="flex items-center gap-2 bg-white border border-[#E6EAF1] rounded-full lg:rounded-xl px-3 py-1.5 lg:py-2 shadow-sm">
+                <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#142B50]"></i>
+                <select id="laporanPeriodSelect" onchange="updateLaporanFilters()"
+                  class="bg-transparent text-xs font-bold text-[#142B50] focus:outline-none cursor-pointer">
+                  <option value="Harian">Hari Ini</option>
+                  <option value="Mingguan">7 Hari Terakhir</option>
+                  <option value="30 Hari Terakhir" selected>30 Hari Terakhir</option>
+                  <option value="Bulanan">Bulan Ini</option>
+                  <option value="Tahunan">Tahun Ini</option>
+                </select>
+              </div>
+              <button type="button" onclick="exportLaporan('PDF')"
+                class="hidden lg:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shadow-sm shrink-0 netto-transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Unduh Laporan PDF</span>
+              </button>
             </div>
           </div>
 
           <!-- Hero Navy Card: Ringkasan Performa -->
-          <div class="netto-hero-navy rounded-2xl p-4 sm:p-5 text-white shadow-md relative overflow-hidden">
+          <div class="netto-hero-navy lg:bg-none lg:bg-[#0D1B34] rounded-2xl p-4 sm:p-5 lg:p-6 text-white shadow-md relative overflow-hidden">
             <!-- Coffee Latte Background Blend -->
             <div class="absolute right-0 top-0 w-56 h-44 pointer-events-none">
               <img src="https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=500&q=80"
@@ -3138,8 +3249,8 @@
               <p id="lapKpiMeta" class="text-[11px] text-white/75 mt-0.5">Periode: 30 Hari Terakhir &bull; Penjualan
                 Outlet</p>
 
-              <!-- 2x2 KPI Grid -->
-              <div class="grid grid-cols-2 gap-2.5 mt-3.5">
+              <!-- 2x2 KPI Grid Mobile / 4-col Desktop -->
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3.5 mt-3.5">
                 <!-- Total Omzet -->
                 <div class="rounded-xl bg-white/10 border border-white/10 p-3 backdrop-blur-sm">
                   <div class="flex items-center gap-2">
@@ -3194,37 +3305,37 @@
             </div>
           </div>
 
-          <!-- 6-Tab Strip (Ringkasan, Penjualan, Laba & Biaya, Persediaan, Pajak, Settlement) -->
-          <div class="grid grid-cols-6 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E6EAF1]" id="laporanTabGrid">
-            <button type="button" onclick="switchLaporanTab(this, 'ringkasan')"
-              class="lap-tab flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-[#142B50] text-white text-[10px] font-bold gap-1 shadow-sm netto-transition">
+          <!-- Bar 6 Tab Laporan (Mobile & Desktop dengan jarak lega) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-white border border-[#E6EAF1] rounded-2xl p-2.5 shadow-sm" id="laporanDesktopTabs">
+            <button type="button" onclick="switchLaporanTab('ringkasan');document.querySelectorAll('#laporanDesktopTabs button').forEach(b=>b.className='py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition');this.className='py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition';"
+              class="py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition">
               <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
-              <span class="truncate">Ringkasan</span>
+              <span>Ringkasan</span>
             </button>
-            <button type="button" onclick="switchLaporanTab(this, 'penjualan')"
-              class="lap-tab flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[#475569] hover:bg-[#F4F6FA] text-[10px] font-semibold gap-1 netto-transition">
-              <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i>
-              <span class="truncate">Penjualan</span>
+            <button type="button" onclick="switchLaporanTab('penjualan');document.querySelectorAll('#laporanDesktopTabs button').forEach(b=>b.className='py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition');this.className='py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition';"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition">
+              <i data-lucide="receipt" class="w-3.5 h-3.5"></i>
+              <span>Penjualan</span>
             </button>
-            <button type="button" onclick="switchLaporanTab(this, 'laba')"
-              class="lap-tab flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[#475569] hover:bg-[#F4F6FA] text-[10px] font-semibold gap-1 netto-transition">
+            <button type="button" onclick="switchLaporanTab('laba');document.querySelectorAll('#laporanDesktopTabs button').forEach(b=>b.className='py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition');this.className='py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition';"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition">
               <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
-              <span class="truncate">Laba &amp; Biaya</span>
+              <span>Laba &amp; Biaya</span>
             </button>
-            <button type="button" onclick="switchLaporanTab(this, 'persediaan')"
-              class="lap-tab flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[#475569] hover:bg-[#F4F6FA] text-[10px] font-semibold gap-1 netto-transition">
-              <i data-lucide="box" class="w-3.5 h-3.5"></i>
-              <span class="truncate">Persediaan</span>
+            <button type="button" onclick="switchLaporanTab('persediaan');document.querySelectorAll('#laporanDesktopTabs button').forEach(b=>b.className='py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition');this.className='py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition';"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition">
+              <i data-lucide="package" class="w-3.5 h-3.5"></i>
+              <span>Persediaan</span>
             </button>
-            <button type="button" onclick="switchLaporanTab(this, 'pajak')"
-              class="lap-tab flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[#475569] hover:bg-[#F4F6FA] text-[10px] font-semibold gap-1 netto-transition">
+            <button type="button" onclick="switchLaporanTab('pajak');document.querySelectorAll('#laporanDesktopTabs button').forEach(b=>b.className='py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition');this.className='py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition';"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition">
               <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
-              <span class="truncate">Pajak</span>
+              <span>Pajak</span>
             </button>
-            <button type="button" onclick="switchLaporanTab(this, 'settlement')"
-              class="lap-tab flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[#475569] hover:bg-[#F4F6FA] text-[10px] font-semibold gap-1 netto-transition">
+            <button type="button" onclick="switchLaporanTab('settlement');document.querySelectorAll('#laporanDesktopTabs button').forEach(b=>b.className='py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition');this.className='py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D1B34] text-white flex items-center justify-center gap-1.5 shadow-sm netto-transition';"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] flex items-center justify-center gap-1.5 netto-transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span class="truncate">Settlement</span>
+              <span>Settlement</span>
             </button>
           </div>
 
@@ -3281,9 +3392,8 @@
                   </span>
                   <h3 class="text-xs font-extrabold">Ringkasan Detail</h3>
                 </div>
-                <button type="button"
-                  onclick="switchLaporanTab(document.querySelectorAll('#laporanTabGrid .lap-tab')[2], 'laba')"
-                  class="text-[11px] font-semibold text-white/80 hover:text-white">Lihat Semua &rarr;</button>
+                <button type="button" onclick="exportLaporan()"
+                  class="text-[11px] font-semibold text-white/80 hover:text-white">Unduh PDF &rarr;</button>
               </div>
               <table class="w-full text-xs">
                 <thead>
@@ -3402,20 +3512,20 @@
           </div>
 
           <!-- Footer Informasi Penting & Unduh Laporan -->
-          <div class="netto-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="netto-card lg:bg-none lg:netto-banner-amber rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-start gap-2.5 flex-1 min-w-[200px]">
               <span
-                class="w-7 h-7 rounded-full bg-[#FEF3C7] text-[#F0A522] flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="lightbulb" class="w-4 h-4"></i>
+                class="w-7 h-7 rounded-full bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="info" class="w-4 h-4"></i>
               </span>
               <div>
-                <p class="text-xs font-bold text-[#142B50]">Informasi Penting</p>
-                <p class="text-[10.5px] text-[#64748B] leading-snug">Laporan ini menampilkan data transaksi, HPP, dan
+                <p class="text-xs font-bold text-[#78350F]">Informasi Penting</p>
+                <p class="text-[10.5px] text-[#92400E] leading-snug">Laporan ini menampilkan data transaksi, HPP, dan
                   pajak berdasarkan periode yang dipilih.</p>
               </div>
             </div>
             <button type="button" onclick="exportLaporan('PDF')"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#142B50] hover:bg-[#0F2240] text-white text-xs font-bold shadow-sm shrink-0 netto-transition">
+              class="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#142B50] hover:bg-[#0F2240] text-white text-xs font-bold shadow-sm shrink-0 netto-transition">
               <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
               <span>Unduh Laporan PDF</span>
             </button>
@@ -3430,13 +3540,10 @@
            ================================================================== -->
       <section id="view-profil" class="view-section pb-24 lg:pb-10">
         <!-- Navy Header Profil -->
-        <div class="netto-hero-navy text-white px-4 pt-4 pb-6 lg:px-6">
-          <!-- Top Header Seragam -->
-          <div class="mobile-only-header flex items-center justify-between mb-5">
+        <div class="netto-hero-navy text-white px-4 pt-4 pb-6 rounded-b-[28px] lg:rounded-2xl lg:mx-6 lg:mt-4 lg:p-6">
+          <!-- Top Header Seragam (Mobile) -->
+          <div class="mobile-only-header flex items-center justify-between mb-5 lg:hidden">
             <div class="flex items-center gap-2.5">
-              <button type="button" onclick="toggleDesktopDrawer()" title="Menu Navigasi"
-                class="hidden lg:flex w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 items-center justify-center text-white shrink-0 netto-transition"><i
-                  data-lucide="menu" class="w-4 h-4"></i></button>
               <div
                 class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F7BC44] to-[#E59412] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
                 <img src="assets/netto-logo.jpg" alt="NETTO" class="w-full h-full object-cover rounded-xl" />
@@ -3486,8 +3593,11 @@
           </div>
         </div>
 
-        <!-- Konten Profil -->
-        <div class="px-4 lg:px-6 py-4 space-y-3.5 max-w-2xl">
+        <!-- Konten Profil (Desktop 2 Kolom Seimbang, Penuh 1140px tanpa ruang kosong) -->
+        <div class="px-4 lg:px-6 py-4 space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- KOLOM KIRI: Profil Saya + Manajemen Tim + Pengaturan Akun + Logout -->
+            <div class="lg:col-span-6 space-y-4">
           <!-- Kartu Profil Saya -->
           <div class="netto-card p-4 space-y-4">
             <div class="flex items-center justify-between gap-2">
@@ -3563,112 +3673,6 @@
             </div>
           </div>
 
-          <!-- Pengaturan QRIS & Timer Pembayaran (Khusus Pemilik Usaha) -->
-          <div id="ownerQrisCard" class="hidden netto-card p-4 space-y-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-[15px] font-extrabold text-[#0F172A]">QRIS &amp; Timer Pembayaran</h3>
-                <p class="text-[11px] text-[#64748B]">Khusus Pemilik: unggah QRIS toko yang akan tampil di kasir.</p>
-              </div>
-              <span class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-bold">Khusus
-                Owner</span>
-            </div>
-
-            <div
-              class="flex flex-col sm:flex-row items-center gap-4 rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] p-3.5">
-              <div id="ownerQrisPreviewBox"
-                class="w-28 h-28 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5 text-center">
-                <span class="text-[10.5px] text-[#94A3B8]">Belum ada QRIS</span>
-              </div>
-              <div class="flex-1 w-full space-y-2.5">
-                <input id="ownerQrisFile" type="file" accept="image/*" class="hidden"
-                  onchange="handleOwnerQrisUpload(this)" />
-                <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" onclick="document.getElementById('ownerQrisFile')?.click()"
-                    class="px-3.5 py-2 rounded-xl bg-[#142B50] hover:bg-[#0F2240] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer netto-transition">
-                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                    <span>Upload QRIS Toko</span>
-                  </button>
-                  <button type="button" onclick="clearOwnerQris()"
-                    class="px-3 py-2 rounded-xl bg-white hover:bg-[#FEE2E2]/60 border border-[#E6EAF1] text-[#64748B] hover:text-[#DC2626] text-xs font-semibold cursor-pointer netto-transition">
-                    Hapus QRIS
-                  </button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label for="ownerQrisCodeText" class="block text-[11px] font-bold text-[#142B50] mb-1">Kode / NMID
-                      QRIS</label>
-                    <input id="ownerQrisCodeText" type="text" placeholder="Contoh: ID1020030040500"
-                      class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#142B50]" />
-                  </div>
-                  <div>
-                    <label for="ownerQrisMinutes" class="block text-[11px] font-bold text-[#142B50] mb-1">Batas Waktu
-                      (Menit)</label>
-                    <input id="ownerQrisMinutes" type="number" min="1" max="120" value="15"
-                      class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-bold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#142B50]" />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div id="ownerQrisSavedStatus"
-              class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 px-3 py-2 text-xs font-semibold text-[#166534]">
-              Pengaturan QRIS toko berhasil disimpan.
-            </div>
-
-            <div class="flex justify-end">
-              <button type="button" onclick="saveOwnerQrisSettings()"
-                class="px-4 py-2 rounded-xl bg-[#F0A522] hover:bg-[#DC9214] text-[#142B50] text-xs font-extrabold cursor-pointer shadow-xs netto-transition">
-                Simpan QRIS Toko
-              </button>
-            </div>
-          </div>
-
-          <!-- Pengaturan Rekening Bank Toko (Khusus Pemilik Usaha) -->
-          <div id="ownerBankCard" class="hidden netto-card p-4 space-y-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-[15px] font-extrabold text-[#0F172A]">Rekening Bank Toko</h3>
-                <p class="text-[11px] text-[#64748B]">Khusus Pemilik: rekening tujuan yang tampil di kasir saat
-                  pembayaran Transfer Bank.</p>
-              </div>
-              <span class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-bold">Khusus
-                Owner</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label for="ownerBankName" class="block text-[11px] font-bold text-[#142B50] mb-1">Nama Bank</label>
-                <input id="ownerBankName" type="text" placeholder="Contoh: Bank BCA"
-                  class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#142B50]" />
-              </div>
-              <div>
-                <label for="ownerBankAccount" class="block text-[11px] font-bold text-[#142B50] mb-1">Nomor
-                  Rekening</label>
-                <input id="ownerBankAccount" type="text" placeholder="Contoh: 1234567890"
-                  class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-bold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#142B50]" />
-              </div>
-              <div>
-                <label for="ownerBankHolder" class="block text-[11px] font-bold text-[#142B50] mb-1">Atas Nama
-                  (a.n.)</label>
-                <input id="ownerBankHolder" type="text" placeholder="Contoh: Toko Kopi Kita"
-                  class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#142B50]" />
-              </div>
-            </div>
-
-            <div id="ownerBankSavedStatus"
-              class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 px-3 py-2 text-xs font-semibold text-[#166534]">
-              Rekening bank toko berhasil disimpan.
-            </div>
-
-            <div class="flex justify-end">
-              <button type="button" onclick="saveOwnerBankSettings()"
-                class="px-4 py-2 rounded-xl bg-[#142B50] hover:bg-[#0F2240] text-white text-xs font-extrabold cursor-pointer shadow-xs netto-transition">
-                Simpan Rekening Toko
-              </button>
-            </div>
-          </div>
-
           <!-- Manajemen Tim / Karyawan (Khusus Pemilik Usaha) -->
           <div id="teamManagementCard" class="hidden netto-card p-4 space-y-3.5">
             <div class="flex items-center justify-between gap-2">
@@ -3724,13 +3728,123 @@
             <!-- Daftar Karyawan -->
             <div id="teamMembersList" class="space-y-2"></div>
           </div>
+            </div>
 
-          <!-- Kartu Pengaturan Akun -->
+            <!-- KOLOM KANAN: QRIS & Timer Pembayaran + Rekening Bank Toko -->
+            <div class="lg:col-span-6 space-y-4">
+              <!-- Pengaturan QRIS & Timer Pembayaran (Khusus Pemilik Usaha) -->
+              <div id="ownerQrisCard" class="hidden netto-card p-4 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-[15px] font-extrabold text-[#0F172A]">QRIS &amp; Timer Pembayaran</h3>
+                    <p class="text-[11px] text-[#64748B]">Khusus Pemilik: unggah QRIS toko yang akan tampil di kasir.</p>
+                  </div>
+                  <span class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-bold">Khusus
+                    Owner</span>
+                </div>
+
+                <div
+                  class="flex flex-col sm:flex-row items-center gap-4 rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] p-3.5">
+                  <div id="ownerQrisPreviewBox"
+                    class="w-28 h-28 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5 text-center">
+                    <span class="text-[10.5px] text-[#94A3B8]">Belum ada QRIS</span>
+                  </div>
+                  <div class="flex-1 w-full space-y-2.5">
+                    <input id="ownerQrisFile" type="file" accept="image/*" class="hidden"
+                      onchange="handleOwnerQrisUpload(this)" />
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button type="button" onclick="document.getElementById('ownerQrisFile')?.click()"
+                        class="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer netto-transition">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>Upload QRIS Toko</span>
+                      </button>
+                      <button type="button" onclick="clearOwnerQris()"
+                        class="px-3 py-2 rounded-xl bg-white hover:bg-[#FEE2E2]/60 border border-[#E6EAF1] text-[#64748B] hover:text-[#DC2626] text-xs font-semibold cursor-pointer netto-transition">
+                        Hapus QRIS
+                      </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label for="ownerQrisCodeText" class="block text-[11px] font-bold text-[#142B50] mb-1">Kode / NMID
+                          QRIS</label>
+                        <input id="ownerQrisCodeText" type="text" placeholder="Contoh: ID1020030040500"
+                          class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="ownerQrisMinutes" class="block text-[11px] font-bold text-[#142B50] mb-1">Batas Waktu
+                          (Menit)</label>
+                        <input id="ownerQrisMinutes" type="number" min="1" max="120" value="15"
+                          class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-bold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#2563EB]" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="ownerQrisSavedStatus"
+                  class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 px-3 py-2 text-xs font-semibold text-[#166534]">
+                  Pengaturan QRIS toko berhasil disimpan.
+                </div>
+
+                <div class="flex justify-end">
+                  <button type="button" onclick="saveOwnerQrisSettings()"
+                    class="px-4 py-2 rounded-xl bg-[#EA580C] hover:bg-[#DC4E07] text-white text-xs font-extrabold cursor-pointer shadow-xs netto-transition">
+                    Simpan QRIS Toko
+                  </button>
+                </div>
+              </div>
+
+              <!-- Pengaturan Rekening Bank Toko (Khusus Pemilik Usaha) -->
+              <div id="ownerBankCard" class="hidden netto-card p-4 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-[15px] font-extrabold text-[#0F172A]">Rekening Bank Toko</h3>
+                    <p class="text-[11px] text-[#64748B]">Khusus Pemilik: rekening tujuan yang tampil di kasir saat
+                      pembayaran Transfer Bank.</p>
+                  </div>
+                  <span class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-bold">Khusus
+                    Owner</span>
+                </div>
+
+                <div class="grid grid-cols-1 gap-2.5">
+                  <div>
+                    <label for="ownerBankName" class="block text-[11px] font-bold text-[#142B50] mb-1">Nama Bank</label>
+                    <input id="ownerBankName" type="text" placeholder="Contoh: Bank BCA"
+                      class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#2563EB]" />
+                  </div>
+                  <div>
+                    <label for="ownerBankAccount" class="block text-[11px] font-bold text-[#142B50] mb-1">Nomor
+                      Rekening</label>
+                    <input id="ownerBankAccount" type="text" placeholder="Contoh: 1234567890"
+                      class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-bold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#2563EB]" />
+                  </div>
+                  <div>
+                    <label for="ownerBankHolder" class="block text-[11px] font-bold text-[#142B50] mb-1">Atas Nama
+                      (a.n.)</label>
+                    <input id="ownerBankHolder" type="text" placeholder="Contoh: Toko Kopi Kita"
+                      class="w-full px-3 py-2 rounded-lg border border-[#E6EAF1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#2563EB]" />
+                  </div>
+                </div>
+
+                <div id="ownerBankSavedStatus"
+                  class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 px-3 py-2 text-xs font-semibold text-[#166534]">
+                  Rekening bank toko berhasil disimpan.
+                </div>
+
+                <div class="flex justify-end">
+                  <button type="button" onclick="saveOwnerBankSettings()"
+                    class="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold cursor-pointer shadow-xs netto-transition">
+                    Simpan Rekening Toko
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BAGIAN PALING BAWAH PROFIL: Pengaturan Akun & Logout -->
           <div class="netto-card p-4 space-y-2">
             <h3 class="text-[14px] font-extrabold text-[#0F172A]">Pengaturan Akun</h3>
-            <button type="button"
-              onclick="alert('Fitur ubah password akan mengirim email verifikasi via Supabase Auth.')"
-              class="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-xl px-2 netto-transition">
+            <button type="button" onclick="openChangePasswordModal()"
+              class="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-xl px-2 cursor-pointer netto-transition">
               <div class="flex items-center gap-3">
                 <div class="w-8 h-8 rounded-lg bg-[#F1F5F9] flex items-center justify-center text-[#64748B]">
                   <i data-lucide="lock" class="w-4 h-4"></i>
@@ -3743,16 +3857,15 @@
               <i data-lucide="chevron-right" class="w-4 h-4 text-[#94A3B8]"></i>
             </button>
 
-            <button type="button"
-              onclick="alert('Data usaha Anda dilindungi isolasi Row Level Security (RLS) per business_id.')"
-              class="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-xl px-2 netto-transition">
+            <button type="button" onclick="openDataSecurityModal()"
+              class="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-xl px-2 cursor-pointer netto-transition">
               <div class="flex items-center gap-3">
                 <div class="w-8 h-8 rounded-lg bg-[#F1F5F9] flex items-center justify-center text-[#64748B]">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>
                 </div>
                 <div>
                   <p class="text-xs font-bold text-[#0F172A]">Keamanan Data</p>
-                  <p class="text-[10.5px] text-[#64748B]">Perlindungan data usaha dan akses akun.</p>
+                  <p class="text-[10.5px] text-[#64748B]">Perlindungan data usaha, backup JSON, dan sinkronisasi.</p>
                 </div>
               </div>
               <i data-lucide="chevron-right" class="w-4 h-4 text-[#94A3B8]"></i>
@@ -3762,7 +3875,7 @@
           <!-- Tombol Logout dari NETTO -->
           <button type="button"
             onclick="document.getElementById('logoutConfirmCard').classList.remove('hidden'); document.getElementById('logoutConfirmCard').scrollIntoView({ behavior: 'smooth', block: 'center' });"
-            class="w-full py-3 rounded-full bg-white border border-[#FCA5A5] text-[#DC2626] font-bold text-xs inline-flex items-center justify-center gap-1.5 hover:bg-[#FEE2E2]/40 netto-transition">
+            class="w-full py-3 rounded-full bg-white border border-[#FCA5A5] text-[#DC2626] font-bold text-xs inline-flex items-center justify-center gap-1.5 hover:bg-[#FEE2E2]/40 cursor-pointer netto-transition">
             <i data-lucide="log-out" class="w-4 h-4"></i>
             <span>Logout dari NETTO</span>
           </button>
@@ -3777,17 +3890,16 @@
               <p class="text-[11px] text-[#64748B] mt-0.5">Anda akan keluar dari NETTO. Pastikan transaksi yang sedang
                 berjalan sudah diselesaikan.</p>
             </div>
-            <div class="space-y-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button type="button" onclick="logoutUser()"
-                class="w-full py-2.5 rounded-full bg-[#EF4444] hover:bg-[#DC2626] text-white font-bold text-xs netto-transition">
+                class="w-full py-2.5 rounded-full bg-[#EF4444] hover:bg-[#DC2626] text-white font-bold text-xs cursor-pointer netto-transition">
                 Ya, Logout
               </button>
               <button type="button" onclick="document.getElementById('logoutConfirmCard').classList.add('hidden')"
-                class="w-full py-2.5 rounded-full bg-white border border-[#E6EAF1] text-[#0F172A] font-bold text-xs hover:bg-[#F8FAFC] netto-transition">
+                class="w-full py-2.5 rounded-full bg-white border border-[#E6EAF1] text-[#0F172A] font-bold text-xs hover:bg-[#F8FAFC] cursor-pointer netto-transition">
                 Batal
               </button>
             </div>
-            <p class="text-[10px] text-[#94A3B8]">Prototype: belum menjalankan Supabase signOut</p>
           </div>
 
           <p class="text-[10px] text-[#94A3B8] text-center">NETTO POS &bull; Account Management</p>
@@ -3920,7 +4032,7 @@
        SWITCHER MODE TAMPILAN: DESKTOP & MOBILE (Hanya tampil di layar >= 1024px)
        ====================================================================== -->
   <div id="viewportModeSwitcher"
-    class="hidden lg:flex fixed bottom-4 right-4 z-50 items-center gap-1 bg-white/95 backdrop-blur border border-[#E6EAF1] rounded-full p-1 shadow-lg">
+    class="hidden fixed bottom-4 right-4 z-50 items-center gap-1 bg-white/95 backdrop-blur border border-[#E6EAF1] rounded-full p-1 shadow-lg">
     <button type="button" id="btnModeDesktop" onclick="setViewportMode('desktop')"
       class="px-3 py-1.5 rounded-full bg-[#142B50] text-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-sm netto-transition">
       <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
@@ -3931,6 +4043,120 @@
       <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
       <span>Mobile</span>
     </button>
+  </div>
+
+  <!-- ======================================================================
+       MODAL UBAH / PULIHKAN PASSWORD AKUN (SUPABASE AUTH)
+       ====================================================================== -->
+  <div id="modalChangePassword"
+    class="hidden fixed inset-0 z-50 bg-[#0B162C]/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white border border-[#E6EAF1] shadow-2xl overflow-hidden text-[#0F172A]">
+      <div class="px-5 py-4 bg-[#142B50] text-white flex items-center justify-between">
+        <div>
+          <p class="text-[11px] text-white/75 font-semibold">Keamanan Akun</p>
+          <h3 id="changePwModalTitle" class="text-base font-extrabold">Ubah Password Akun</h3>
+        </div>
+        <button type="button" onclick="closeChangePasswordModal()"
+          class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="changePasswordForm" novalidate onsubmit="submitChangePassword(event)" class="p-5 space-y-4">
+        <div id="changePasswordError"
+          class="hidden rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 p-3 flex items-start gap-2 text-[#DC2626]">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <p id="changePasswordErrorText" class="text-xs font-semibold leading-snug"></p>
+        </div>
+        <div id="changePasswordSuccess"
+          class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 p-3 flex items-start gap-2 text-[#166534]">
+          <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 mt-0.5 text-[#16A36A]"></i>
+          <p id="changePasswordSuccessText" class="text-xs font-semibold leading-snug"></p>
+        </div>
+
+        <div>
+          <label for="newPasswordInput" class="block text-xs font-bold text-[#142B50] mb-1.5">Password Baru <span
+              class="text-[#DC2626]">*</span></label>
+          <input id="newPasswordInput" type="password" minlength="6" placeholder="Minimal 6 karakter"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-[#E6EAF1] text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#142B50]" />
+        </div>
+
+        <div>
+          <label for="confirmNewPasswordInput" class="block text-xs font-bold text-[#142B50] mb-1.5">Konfirmasi Password
+            Baru <span class="text-[#DC2626]">*</span></label>
+          <input id="confirmNewPasswordInput" type="password" minlength="6" placeholder="Ulangi password baru"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-[#E6EAF1] text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#142B50]" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" onclick="closeChangePasswordModal()"
+            class="px-4 py-2.5 rounded-xl bg-[#F4F6FA] text-xs font-bold text-[#142B50] hover:bg-[#E6EAF1] cursor-pointer">Batal</button>
+          <button type="submit" id="btnSubmitChangePassword"
+            class="px-5 py-2.5 rounded-xl bg-[#142B50] hover:bg-[#0F2240] text-white text-xs font-bold shadow-sm cursor-pointer">Simpan
+            Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL KEAMANAN DATA & BACKUP USAHA
+       ====================================================================== -->
+  <div id="modalDataSecurity"
+    class="hidden fixed inset-0 z-50 bg-[#0B162C]/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white border border-[#E6EAF1] shadow-2xl overflow-hidden text-[#0F172A]">
+      <div class="px-5 py-4 bg-[#142B50] text-white flex items-center justify-between">
+        <div>
+          <p class="text-[11px] text-white/75 font-semibold">Perlindungan Usaha</p>
+          <h3 class="text-base font-extrabold">Keamanan Data &amp; Backup</h3>
+        </div>
+        <button type="button" onclick="closeDataSecurityModal()"
+          class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] p-3.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-[#64748B]">Isolasi Data (RLS)</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">Aktif</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[#64748B]">Kode Toko Terikat</span>
+            <span id="secBusinessCode" class="font-extrabold text-[#142B50] tabular-nums">-</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[#64748B]">Hak Akses Akun</span>
+            <span id="secUserRole" class="font-bold text-[#142B50]">-</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[#64748B]">Koneksi Cloud Supabase</span>
+            <span id="secCloudStatus" class="font-bold text-[#16A36A]">Terhubung</span>
+          </div>
+        </div>
+
+        <div id="dataSecurityStatus"
+          class="hidden rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 p-3 text-xs font-semibold text-[#166534]">
+        </div>
+
+        <div class="space-y-2">
+          <button type="button" onclick="exportBusinessBackupJson()"
+            class="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer netto-transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Unduh Backup Data Usaha (JSON)</span>
+          </button>
+          <button type="button" onclick="resyncBusinessDataFromModal()"
+            class="w-full py-2.5 px-4 rounded-xl bg-[#F4F6FA] hover:bg-[#E6EAF1] text-[#142B50] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer netto-transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span>Sinkronkan Ulang Data Cloud</span>
+          </button>
+        </div>
+
+        <div class="flex justify-end pt-1">
+          <button type="button" onclick="closeDataSecurityModal()"
+            class="px-4 py-2 rounded-xl bg-white border border-[#E6EAF1] text-xs font-bold text-[#64748B] hover:text-[#142B50] cursor-pointer">Tutup</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ======================================================================

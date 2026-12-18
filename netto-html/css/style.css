@@ -69,9 +69,9 @@ select {
   transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Hero Navy Gradient */
+/* Hero Navy & Royal Blue Gradients */
 .netto-hero-navy {
-  background: linear-gradient(160deg, #163059 0%, #142B50 55%, #0F2240 100%);
+  background: linear-gradient(145deg, #1E40AF 0%, #1D4ED8 48%, #172554 100%);
   position: relative;
   overflow: hidden;
 }
@@ -81,24 +81,44 @@ select {
   position: absolute;
   top: -40px;
   right: -40px;
-  width: 180px;
-  height: 180px;
+  width: 200px;
+  height: 200px;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(240, 165, 34, 0.14) 0%, rgba(240, 165, 34, 0) 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 70%);
   pointer-events: none;
 }
 
 .netto-kpi-card {
-  background: linear-gradient(135deg, #1B3768 0%, #142B50 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 28px -8px rgba(15, 34, 64, 0.35);
+  background: linear-gradient(135deg, #0D1B34 0%, #142B50 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 28px -8px rgba(13, 27, 52, 0.35);
 }
 
 .netto-card {
   background-color: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 16px;
-  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.06);
   transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+/* Aktivitas Terbaru pada kartu putih (menyelaraskan teks dari JS tanpa mengubah app.js) */
+#dashActivityList {
+  border-left-color: #CBD5E1 !important;
+}
+
+#dashActivityList .text-white {
+  color: #0F172A !important;
+}
+
+#dashActivityList .text-white\/80,
+#dashActivityList .text-white\/70,
+#dashActivityList .text-white\/60 {
+  color: #64748B !important;
+}
+
+#dashActivityList span.bg-\[\#F0A522\] {
+  background-color: #2563EB !important;
+  box-shadow: 0 0 0 3px #DBEAFE !important;
 }
 
 /* Banner Informasi / Peringatan Amber */
@@ -227,11 +247,21 @@ body.preview-mobile-frame .md\:grid-cols-2 {
     position: sticky;
     top: 0;
     height: 100vh;
-    width: 248px;
+    width: 240px;
     flex-shrink: 0;
     transform: none !important;
     transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), padding 220ms ease;
     box-shadow: none;
+    background-color: #0D192B !important;
+  }
+
+  body:not(.preview-mobile-frame) .desktop-sidebar .sidebar-link.bg-white\/15 {
+    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+    box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.45);
+  }
+
+  body:not(.preview-mobile-frame) .desktop-sidebar .sidebar-link.bg-white\/15 svg {
+    color: #FFFFFF !important;
   }
 
   body:not(.preview-mobile-frame).sidebar-collapsed .app-shell.has-sidebar .desktop-sidebar {
@@ -260,6 +290,10 @@ body.preview-mobile-frame .md\:grid-cols-2 {
   }
 
   body:not(.preview-mobile-frame) .app-shell.has-sidebar .desktop-topbar {
+    display: flex !important;
+  }
+
+  body:not(.preview-mobile-frame) .mobile-only-header {
     display: none !important;
   }
 
@@ -268,14 +302,151 @@ body.preview-mobile-frame .md\:grid-cols-2 {
   }
 
   body:not(.preview-mobile-frame) .view-section:not(#view-login) > div:not(.netto-hero-navy) {
-    max-width: 960px !important;
+    max-width: 1140px !important;
     margin-left: auto !important;
     margin-right: auto !important;
   }
 
   body:not(.preview-mobile-frame) .view-section:not(#view-login) > .netto-hero-navy {
-    padding-left: max(24px, calc((100% - 960px) / 2 + 24px)) !important;
-    padding-right: max(24px, calc((100% - 960px) / 2 + 24px)) !important;
+    padding-left: max(24px, calc((100% - 1140px) / 2 + 24px)) !important;
+    padding-right: max(24px, calc((100% - 1140px) / 2 + 24px)) !important;
+  }
+
+  body:not(.preview-mobile-frame) #view-produk > .netto-hero-navy {
+    background: transparent !important;
+    max-width: 1140px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding: 16px 24px 0 !important;
+  }
+
+  body:not(.preview-mobile-frame) #view-kasir > .netto-hero-navy,
+  body:not(.preview-mobile-frame) #view-profil > .netto-hero-navy {
+    max-width: calc(1140px - 48px) !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    margin-top: 16px !important;
+    padding: 20px 24px !important;
+  }
+}
+
+/* ==========================================================================
+   CARD PRODUK (Redesign sesuai referensi tanpa ubah JS renderProductsList)
+   ========================================================================== */
+#productList .product-card > div:first-child {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  grid-template-rows: auto auto auto;
+  column-gap: 14px;
+  row-gap: 4px;
+  align-items: start;
+}
+
+#productList .product-card > div:first-child > img {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  align-self: center;
+}
+
+#productList .product-card > div:first-child > div.flex-1,
+#productList .product-card > div:first-child > div.flex-1 > div:first-child,
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2),
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2) > div:first-child,
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2) > div:last-child {
+  display: contents;
+}
+
+/* Baris 1: Badge Aktif di atas nama + Chevron di kanan atas */
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2) > div:last-child > span:first-child {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  align-self: center;
+  margin-bottom: 2px;
+}
+
+#productList .product-card > div:first-child > div.flex-1 > div:first-child > button {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid #E6EAF1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFFFFF;
+}
+
+/* Baris 2: Nama & SKU di kiri, Harga di kanan */
+#productList .product-card > div:first-child > div.flex-1 > div:first-child > div {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+}
+
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2) > div:first-child > p:first-child {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+/* Baris 3 (Footer): HPP • Online di kiri, Margin Badge di kanan */
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2) > div:first-child > p:nth-child(2) {
+  grid-column: 1 / span 2;
+  grid-row: 3;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #F1F5F9;
+  font-size: 11px;
+  color: #64748B;
+  align-self: center;
+}
+
+#productList .product-card > div:first-child > div.flex-1 > div:nth-child(2) > div:last-child > span:last-child {
+  grid-column: 3;
+  grid-row: 3;
+  justify-self: end;
+  align-self: center;
+  margin-top: 10px;
+}
+
+/* Kasir: Tombol Tab & Grid Produk Kasir */
+#kasirCatalogGrid > div {
+  border-radius: 16px;
+  border-color: #E6EAF1;
+}
+
+/* ==========================================================================
+   CARD BAHAN BAKU (2 Panel: Kiri Navy Gelap #0F172A | Kanan Putih Bersih)
+   ========================================================================== */
+#ingredientList .ingredient-card {
+  border-radius: 18px;
+  border: 1px solid #E6EAF1;
+  box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+
+#ingredientList .ingredient-card > div:first-child {
+  background-color: #0F172A !important;
+}
+
+@media (max-width: 639px) {
+  #ingredientList .ingredient-card > div:first-child {
+    padding: 16px;
+  }
+
+  #ingredientList .ingredient-card > div:nth-child(2) {
+    padding: 16px;
   }
 }
 
@@ -296,6 +467,11 @@ body.preview-mobile-frame .md\:grid-cols-2 {
 .view-section.active {
   display: block;
   animation: fadeSlideIn 180ms ease-out;
+}
+
+#kasirPosPanel.hidden,
+#kasirActiveTablesPanel.hidden {
+  display: none !important;
 }
 
 @keyframes fadeSlideIn {
