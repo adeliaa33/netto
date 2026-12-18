@@ -1630,7 +1630,7 @@
                 <h1 class="text-2xl font-extrabold tracking-tight leading-tight mt-0.5">Detail Resep</h1>
               </div>
             </div>
-            <span
+            <span id="resepStatusBadge"
               class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#16A36A]/20 border border-[#16A36A]/35 text-[#4ADE80] text-[11px] font-bold shrink-0">
               <i data-lucide="check-circle-2" class="w-3 h-3"></i>
               <span>Produk Aktif</span>
@@ -1641,14 +1641,13 @@
           <div class="mt-4 flex items-center gap-3.5">
             <img id="resepProdImg"
               src="https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=240&q=80"
-              alt="Iced Aren Latte" class="w-20 h-20 rounded-2xl object-cover border border-white/15 shrink-0" />
+              alt="Produk" class="w-20 h-20 rounded-2xl object-cover border border-white/15 shrink-0" />
             <div class="min-w-0">
-              <h2 id="resepProdName" class="text-[19px] font-extrabold tracking-tight text-white truncate">Iced Aren
-                Latte</h2>
-              <p class="text-[11.5px] text-white/75 mt-0.5">SKU: <span id="resepProdSku">PRD-001</span></p>
-              <p class="text-[11.5px] text-white/75">Kategori: <span id="resepProdCat">Coffee</span></p>
+              <h2 id="resepProdName" class="text-[19px] font-extrabold tracking-tight text-white truncate">-</h2>
+              <p class="text-[11.5px] text-white/75 mt-0.5">SKU: <span id="resepProdSku">-</span></p>
+              <p class="text-[11.5px] text-white/75">Kategori: <span id="resepProdCat">-</span></p>
               <p id="resepProdPriceHero"
-                class="text-[20px] font-extrabold text-[#F0A522] tabular-nums leading-tight mt-1">Rp25.000</p>
+                class="text-[20px] font-extrabold text-[#F0A522] tabular-nums leading-tight mt-1">Rp0</p>
               <p class="text-[10.5px] text-white/60">Harga jual offline</p>
             </div>
           </div>
@@ -1657,15 +1656,15 @@
           <div class="grid grid-cols-3 gap-2.5 mt-4">
             <div class="rounded-xl bg-white/10 border border-white/10 p-3">
               <p class="text-[10.5px] text-white/70">Total bahan</p>
-              <p class="text-[18px] font-extrabold text-white tabular-nums mt-0.5">5</p>
+              <p id="resepTotalIngCount" class="text-[18px] font-extrabold text-white tabular-nums mt-0.5">0</p>
             </div>
             <div class="rounded-xl bg-white/10 border border-white/10 p-3">
               <p class="text-[10.5px] text-white/70">Hasil resep</p>
-              <p class="text-[18px] font-extrabold text-white mt-0.5">1 porsi</p>
+              <p id="resepYieldText" class="text-[18px] font-extrabold text-white mt-0.5">1 porsi</p>
             </div>
             <div class="rounded-xl bg-white/10 border border-white/10 p-3">
               <p class="text-[10.5px] text-white/70">Margin</p>
-              <p id="resepHeroMargin" class="text-[18px] font-extrabold text-[#F0A522] tabular-nums mt-0.5">63.2%</p>
+              <p id="resepHeroMargin" class="text-[18px] font-extrabold text-[#F0A522] tabular-nums mt-0.5">0%</p>
             </div>
           </div>
         </div>
@@ -1673,13 +1672,22 @@
         <!-- Konten 1 Kolom Mobile / 2 Kolom Desktop -->
         <div class="px-4 lg:px-6 py-4 lg:grid lg:grid-cols-12 lg:gap-5 space-y-4 lg:space-y-0">
 
-          <!-- KOLOM KIRI: Komposisi Bahan (BOM) + Biaya Produksi -->
+          <!-- KOLOM KIRI: Alarm Stok + Komposisi Bahan (BOM) + Biaya Produksi -->
           <div class="lg:col-span-7 space-y-4">
+            <!-- Alarm Stok Habis / Menipis -->
+            <div id="resepStockAlarm" class="hidden rounded-2xl bg-[#FEE2E2] border border-[#DC2626]/25 p-3.5 flex items-start gap-2.5 text-[#991B1B]">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5"></i>
+              <div class="text-xs leading-snug">
+                <p class="font-extrabold">Peringatan Stok Bahan Resep</p>
+                <p id="resepStockAlarmText" class="mt-0.5"></p>
+              </div>
+            </div>
+
             <div>
               <div class="flex items-center justify-between gap-2">
                 <h2 class="text-[15px] font-extrabold text-[#0F172A]">Komposisi Bahan (BOM)</h2>
-                <button type="button" onclick="navigateTo('view-tambah-produk')"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E6EAF1] text-xs font-bold text-[#142B50] hover:bg-[#F8FAFC] shadow-sm netto-transition">
+                <button type="button" onclick="toggleEditRecipeMode()"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E6EAF1] text-xs font-bold text-[#142B50] hover:bg-[#F8FAFC] shadow-sm cursor-pointer netto-transition">
                   <i data-lucide="pencil" class="w-3 h-3"></i>
                   <span>Edit Resep</span>
                 </button>
@@ -1687,112 +1695,9 @@
               <p class="text-[11.5px] text-[#64748B] mt-1">Takaran bahan yang dibutuhkan untuk menghasilkan satu porsi
                 produk.</p>
 
-              <!-- 5 Kartu Bahan Individual -->
-              <div class="space-y-2.5 mt-3">
-                <div class="netto-card p-3.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-[14px] font-bold text-[#142B50]">Biji Kopi Arabika</h3>
-                    <span
-                      class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">
-                      <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                      <span>Tersedia</span>
-                    </span>
-                  </div>
-                  <div class="flex items-end justify-between mt-2">
-                    <div>
-                      <p class="text-[10.5px] text-[#64748B]">Kebutuhan bahan</p>
-                      <p class="text-sm font-extrabold text-[#0F172A] tabular-nums">18 gram</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-[10.5px] text-[#64748B]">Biaya bahan</p>
-                      <p class="text-sm font-extrabold text-[#142B50] tabular-nums">Rp3.600</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="netto-card p-3.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-[14px] font-bold text-[#142B50]">Susu Full Cream</h3>
-                    <span
-                      class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">
-                      <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                      <span>Tersedia</span>
-                    </span>
-                  </div>
-                  <div class="flex items-end justify-between mt-2">
-                    <div>
-                      <p class="text-[10.5px] text-[#64748B]">Kebutuhan bahan</p>
-                      <p class="text-sm font-extrabold text-[#0F172A] tabular-nums">150 ml</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-[10.5px] text-[#64748B]">Biaya bahan</p>
-                      <p class="text-sm font-extrabold text-[#142B50] tabular-nums">Rp2.700</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="netto-card p-3.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-[14px] font-bold text-[#142B50]">Gula Aren</h3>
-                    <span
-                      class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">
-                      <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                      <span>Tersedia</span>
-                    </span>
-                  </div>
-                  <div class="flex items-end justify-between mt-2">
-                    <div>
-                      <p class="text-[10.5px] text-[#64748B]">Kebutuhan bahan</p>
-                      <p class="text-sm font-extrabold text-[#0F172A] tabular-nums">25 gram</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-[10.5px] text-[#64748B]">Biaya bahan</p>
-                      <p class="text-sm font-extrabold text-[#142B50] tabular-nums">Rp800</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="netto-card p-3.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-[14px] font-bold text-[#142B50]">Es Batu</h3>
-                    <span
-                      class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">
-                      <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                      <span>Tersedia</span>
-                    </span>
-                  </div>
-                  <div class="flex items-end justify-between mt-2">
-                    <div>
-                      <p class="text-[10.5px] text-[#64748B]">Kebutuhan bahan</p>
-                      <p class="text-sm font-extrabold text-[#0F172A] tabular-nums">120 gram</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-[10.5px] text-[#64748B]">Biaya bahan</p>
-                      <p class="text-sm font-extrabold text-[#142B50] tabular-nums">Rp300</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="netto-card p-3.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-[14px] font-bold text-[#142B50]">Cup Plastik 16 oz</h3>
-                    <span
-                      class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">
-                      <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                      <span>Tersedia</span>
-                    </span>
-                  </div>
-                  <div class="flex items-end justify-between mt-2">
-                    <div>
-                      <p class="text-[10.5px] text-[#64748B]">Kebutuhan bahan</p>
-                      <p class="text-sm font-extrabold text-[#0F172A] tabular-nums">1 pcs</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-[10.5px] text-[#64748B]">Biaya bahan</p>
-                      <p class="text-sm font-extrabold text-[#142B50] tabular-nums">Rp850</p>
-                    </div>
-                  </div>
-                </div>
+              <!-- Daftar Bahan Individual (Dinamis dari Supabase product_recipes + ingredients) -->
+              <div id="resepBomList" class="space-y-2.5 mt-3">
+                <div class="netto-card p-5 text-center text-xs text-[#64748B]">Memuat komposisi bahan resep...</div>
               </div>
             </div>
 
@@ -1801,17 +1706,17 @@
               <h3 class="text-[14.5px] font-extrabold text-[#0F172A]">Biaya produksi</h3>
               <div class="flex items-center justify-between text-xs pt-1">
                 <span class="text-[#64748B]">Total biaya bahan</span>
-                <span class="font-bold text-[#0F172A] tabular-nums">Rp8.250</span>
+                <span id="resepBomMaterialCost" class="font-bold text-[#0F172A] tabular-nums">Rp0</span>
               </div>
               <div class="flex items-center justify-between text-xs">
                 <span class="text-[#64748B]">Biaya overhead</span>
-                <span class="font-bold text-[#0F172A] tabular-nums">Rp950</span>
+                <span id="resepOverheadCost" class="font-bold text-[#0F172A] tabular-nums">Rp0</span>
               </div>
               <div class="border-t border-[#E6EAF1] pt-2.5 flex items-center justify-between">
                 <span class="text-[14.5px] font-extrabold text-[#0F172A]">Total HPP / porsi</span>
-                <span id="resepTotalHpp" class="text-[18px] font-extrabold text-[#0F172A] tabular-nums">Rp9.200</span>
+                <span id="resepTotalHpp" class="text-[18px] font-extrabold text-[#0F172A] tabular-nums">Rp0</span>
               </div>
-              <p class="text-[11px] text-[#64748B]">Simulasi biaya overhead Rp950 per porsi.</p>
+              <p id="resepOverheadNote" class="text-[11px] text-[#64748B]">Biaya dihitung otomatis dari harga bersih (yield) bahan baku terkini.</p>
             </div>
           </div>
 
@@ -1895,18 +1800,17 @@
 
             <!-- 2 Tombol Bawah -->
             <div class="grid grid-cols-2 gap-3">
-              <button type="button" onclick="navigateTo('view-riwayat-resep')"
-                class="py-3 rounded-full bg-white border border-[#E6EAF1] text-[#0F172A] font-bold text-xs hover:bg-[#F8FAFC] netto-transition">
+              <button type="button" onclick="openRiwayatResep()"
+                class="py-3 rounded-full bg-white border border-[#E6EAF1] text-[#0F172A] font-bold text-xs hover:bg-[#F8FAFC] cursor-pointer netto-transition">
                 Riwayat Resep
               </button>
-              <button type="button" onclick="navigateTo('view-konfirmasi-resep')"
-                class="py-3 rounded-full bg-[#EA580C] hover:bg-[#DC4E07] text-white font-bold text-xs shadow-sm netto-transition">
+              <button type="button" onclick="openKonfirmasiResep()"
+                class="py-3 rounded-full bg-[#EA580C] hover:bg-[#DC4E07] text-white font-bold text-xs shadow-sm cursor-pointer netto-transition">
                 Simpan Resep
               </button>
             </div>
 
-            <p class="text-[10.5px] text-[#94A3B8] text-center">Prototype interaktif dengan angka simulasi. Belum
-              menyimpan data ke Supabase.</p>
+            <p class="text-[10.5px] text-[#94A3B8] text-center">Terhubung ke Supabase &bull; Perubahan resep tersimpan sebagai versi audit trail baru.</p>
           </div>
         </div>
       </section>
@@ -1976,10 +1880,10 @@
               <h2 id="riwayatProdName" class="text-[17px] font-extrabold text-white truncate">-</h2>
               <p id="riwayatProdMeta" class="text-[11px] text-white/75">SKU: -</p>
               <div class="flex flex-wrap items-center gap-2 mt-1.5">
-                <span
+                <span id="riwayatStatusBadge"
                   class="px-2 py-0.5 rounded-full bg-[#16A36A]/20 border border-[#16A36A]/35 text-[#4ADE80] text-[10px] font-bold">Produk
                   Aktif</span>
-                <span id="riwayatVersionCount" class="text-[11px] text-white/75">3 versi resep tersimpan</span>
+                <span id="riwayatVersionCount" class="text-[11px] text-white/75">0 versi resep tersimpan</span>
               </div>
             </div>
           </div>
@@ -1988,16 +1892,16 @@
           <div class="grid grid-cols-3 gap-2.5 mt-4">
             <div class="rounded-xl bg-white/10 border border-white/10 p-3">
               <p class="text-[10.5px] text-white/70">Versi aktif</p>
-              <p id="riwayatActiveVersion" class="text-[18px] font-extrabold text-white mt-0.5">V3</p>
+              <p id="riwayatActiveVersion" class="text-[18px] font-extrabold text-white mt-0.5">V1</p>
             </div>
             <div class="rounded-xl bg-white/10 border border-white/10 p-3">
               <p class="text-[10.5px] text-white/70">Perubahan</p>
-              <p id="riwayatChangeCount" class="text-[18px] font-extrabold text-white tabular-nums mt-0.5">2</p>
+              <p id="riwayatChangeCount" class="text-[18px] font-extrabold text-white tabular-nums mt-0.5">0</p>
             </div>
             <div class="rounded-xl bg-white/10 border border-white/10 p-3">
               <p class="text-[10.5px] text-white/70">HPP aktif</p>
               <p id="riwayatActiveHpp"
-                class="text-[17px] font-extrabold text-[#F0A522] tabular-nums leading-tight mt-0.5">9.200</p>
+                class="text-[17px] font-extrabold text-[#F0A522] tabular-nums leading-tight mt-0.5">0</p>
               <p class="text-[9.5px] text-white/60">Rupiah / porsi</p>
             </div>
           </div>
@@ -2009,35 +1913,38 @@
           <div class="netto-card p-4">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-[14px] font-extrabold text-[#0F172A]">Perubahan HPP</h3>
-              <span
-                class="px-2.5 py-0.5 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[11px] font-bold tabular-nums">+Rp540</span>
+              <span id="riwayatHppDeltaBadge"
+                class="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[11px] font-bold tabular-nums">Rp0</span>
             </div>
             <div class="flex items-end justify-between gap-2 mt-3">
               <div>
                 <p class="text-[10.5px] text-[#64748B]">HPP sebelumnya</p>
-                <p class="text-sm font-bold text-[#64748B] tabular-nums">Rp8.660</p>
+                <p id="riwayatPrevHpp" class="text-sm font-bold text-[#64748B] tabular-nums">Rp0</p>
               </div>
               <i data-lucide="arrow-right" class="w-4 h-4 text-[#94A3B8] mb-1"></i>
               <div class="text-right">
                 <p class="text-[10.5px] text-[#64748B]">HPP saat ini</p>
-                <p class="text-[18px] font-extrabold text-[#0F172A] tabular-nums">Rp9.200</p>
+                <p id="riwayatCurrHpp" class="text-[18px] font-extrabold text-[#0F172A] tabular-nums">Rp0</p>
               </div>
             </div>
             <div class="w-full h-1.5 bg-[#E6EAF1] rounded-full mt-2.5 overflow-hidden">
-              <div class="h-full bg-[#F0A522] rounded-full" style="width: 78%"></div>
+              <div id="riwayatHppBar" class="h-full bg-[#F0A522] rounded-full" style="width: 0%"></div>
             </div>
-            <p class="text-[11px] text-[#64748B] mt-2">Kenaikan HPP sebesar 6,24% dibanding versi sebelumnya.</p>
+            <p id="riwayatHppSummaryNote" class="text-[11px] text-[#64748B] mt-2">Belum ada perubahan versi resep.</p>
           </div>
 
           <!-- Header Timeline Perubahan -->
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-[15px] font-extrabold text-[#0F172A]">Timeline Perubahan</h3>
-            <button type="button" onclick="alert('Mode perbandingan versi V2 vs V3: +Rp540 (+6,24%)')"
-              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6EAF1] text-xs font-bold text-[#142B50] hover:bg-[#F8FAFC]">
+            <button type="button" onclick="toggleCompareRecipeVersions()"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6EAF1] text-xs font-bold text-[#142B50] hover:bg-[#F8FAFC] cursor-pointer">
               <i data-lucide="git-compare" class="w-3.5 h-3.5"></i>
               <span>Bandingkan</span>
             </button>
           </div>
+
+          <!-- Panel Perbandingan Versi (Dinamis) -->
+          <div id="riwayatComparePanel" class="hidden netto-card p-4 space-y-2.5 border-[#BFDBFE] bg-[#F8FAFC]"></div>
 
           <!-- Filter Periode -->
           <div class="flex items-center gap-2">
@@ -2055,119 +1962,9 @@
             </button>
           </div>
 
-          <!-- Daftar Timeline Versi -->
+          <!-- Daftar Timeline Versi (Dinamis dari Supabase recipe_versions) -->
           <div id="riwayatTimelineList" class="space-y-3">
-            <!-- Versi 3 -->
-            <div class="flex gap-3">
-              <div class="flex flex-col items-center pt-1">
-                <span
-                  class="w-5 h-5 rounded-full bg-[#142B50] text-white text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
-                <div class="w-px flex-1 bg-[#CBD5E1] my-1"></div>
-              </div>
-              <div class="netto-card p-4 flex-1 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                  <h4 class="text-sm font-extrabold text-[#0F172A]">Versi 3</h4>
-                  <span class="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A36A] text-[10.5px] font-bold">Versi
-                    aktif</span>
-                </div>
-                <p class="text-[11px] text-[#64748B] mt-0.5">12 Desember 2026 &bull; 14:32</p>
-                <div class="flex items-center gap-2 mt-2.5">
-                  <div class="w-7 h-7 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#64748B]">
-                    <i data-lucide="user" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <div class="leading-tight">
-                    <p class="text-xs font-bold text-[#0F172A]">Adelia</p>
-                    <p class="text-[10.5px] text-[#64748B]">Administration</p>
-                  </div>
-                </div>
-                <p class="text-xs text-[#334155] mt-2.5">Penyesuaian takaran susu untuk menjaga konsistensi rasa.</p>
-                <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-[#E6EAF1] text-xs">
-                  <span class="text-[#64748B]">HPP setelah perubahan</span>
-                  <span class="font-extrabold text-[#0F172A] tabular-nums">Rp9.200</span>
-                </div>
-                <button type="button" onclick="toggleTimelineDetail(this)"
-                  class="mt-2.5 w-full py-2 rounded-full bg-[#F8FAFC] border border-[#E6EAF1] text-xs font-semibold text-[#142B50] inline-flex items-center justify-center gap-1">
-                  <span>Lihat detail perubahan</span>
-                  <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-                </button>
-                <div
-                  class="timeline-detail hidden mt-2.5 rounded-xl bg-[#F8FAFC] p-3 text-[11px] text-[#475569] space-y-1">
-                  <p>&bull; Susu Full Cream: <span class="font-bold text-[#142B50]">120 ml &rarr; 150 ml</span> (+Rp540)
-                  </p>
-                  <p>&bull; Snapshot transaksi lama sebelum 12 Des 2026 tetap memakai HPP Rp8.660.</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Versi 2 -->
-            <div class="flex gap-3">
-              <div class="flex flex-col items-center pt-1">
-                <span
-                  class="w-5 h-5 rounded-full bg-[#E2E8F0] text-[#475569] text-[10px] font-bold flex items-center justify-center shrink-0">2</span>
-                <div class="w-px flex-1 bg-[#CBD5E1] my-1"></div>
-              </div>
-              <div class="netto-card p-4 flex-1 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                  <h4 class="text-sm font-extrabold text-[#0F172A]">Versi 2</h4>
-                  <span
-                    class="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[10.5px] font-bold">Tersimpan</span>
-                </div>
-                <p class="text-[11px] text-[#64748B] mt-0.5">8 Desember 2026 &bull; 10:15</p>
-                <div class="flex items-center gap-2 mt-2.5">
-                  <div class="w-7 h-7 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#64748B]">
-                    <i data-lucide="user" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <div class="leading-tight">
-                    <p class="text-xs font-bold text-[#0F172A]">Admin Operasional</p>
-                    <p class="text-[10.5px] text-[#64748B]">Administrator</p>
-                  </div>
-                </div>
-                <p class="text-xs text-[#334155] mt-2.5">Penyesuaian komposisi gula aren berdasarkan evaluasi rasa.</p>
-                <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-[#E6EAF1] text-xs">
-                  <span class="text-[#64748B]">HPP setelah perubahan</span>
-                  <span class="font-extrabold text-[#0F172A] tabular-nums">Rp8.660</span>
-                </div>
-                <button type="button" onclick="toggleTimelineDetail(this)"
-                  class="mt-2.5 w-full py-2 rounded-full bg-[#F8FAFC] border border-[#E6EAF1] text-xs font-semibold text-[#142B50] inline-flex items-center justify-center gap-1">
-                  <span>Lihat detail perubahan</span>
-                  <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-                </button>
-                <div
-                  class="timeline-detail hidden mt-2.5 rounded-xl bg-[#F8FAFC] p-3 text-[11px] text-[#475569] space-y-1">
-                  <p>&bull; Gula Aren: <span class="font-bold text-[#142B50]">20 gram &rarr; 25 gram</span> (+Rp160)</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Versi 1 -->
-            <div class="flex gap-3">
-              <div class="flex flex-col items-center pt-1">
-                <span
-                  class="w-5 h-5 rounded-full bg-[#E2E8F0] text-[#475569] text-[10px] font-bold flex items-center justify-center shrink-0">3</span>
-              </div>
-              <div class="netto-card p-4 flex-1 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                  <h4 class="text-sm font-extrabold text-[#0F172A]">Versi 1</h4>
-                  <span class="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[10.5px] font-bold">Versi
-                    awal</span>
-                </div>
-                <p class="text-[11px] text-[#64748B] mt-0.5">1 Desember 2026 &bull; 09:20</p>
-                <div class="flex items-center gap-2 mt-2.5">
-                  <div class="w-7 h-7 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#64748B]">
-                    <i data-lucide="user" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <div class="leading-tight">
-                    <p class="text-xs font-bold text-[#0F172A]">Adelia</p>
-                    <p class="text-[10.5px] text-[#64748B]">Administration</p>
-                  </div>
-                </div>
-                <p class="text-xs text-[#334155] mt-2.5">Pembuatan resep awal produk Iced Aren Latte.</p>
-                <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-[#E6EAF1] text-xs">
-                  <span class="text-[#64748B]">HPP setelah perubahan</span>
-                  <span class="font-extrabold text-[#0F172A] tabular-nums">Rp8.500</span>
-                </div>
-              </div>
-            </div>
+            <div class="netto-card p-6 text-center text-xs text-[#64748B]">Belum ada riwayat versi resep tersimpan.</div>
           </div>
 
           <!-- Banner Keamanan Data Resep -->
@@ -2189,14 +1986,13 @@
             <p id="riwayatRestoreStatusText" class="text-xs font-semibold leading-snug"></p>
           </div>
 
-          <button type="button" onclick="restoreRecipeVersion('V2')"
+          <button id="btnRestorePreviousVersion" type="button" onclick="restorePreviousRecipeVersion()"
             class="w-full py-3 rounded-full bg-white border border-[#E6EAF1] text-xs font-bold text-[#142B50] inline-flex items-center justify-center gap-1.5 hover:bg-[#F8FAFC] cursor-pointer netto-transition">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
             <span>Pulihkan Versi Resep Sebelumnya</span>
           </button>
 
-          <p class="text-[10.5px] text-[#94A3B8] text-center">Data timeline dan angka pada prototype ini merupakan
-            simulasi, belum tersambung ke Supabase.</p>
+          <p class="text-[10.5px] text-[#94A3B8] text-center">Audit Trail tersimpan permanen di Supabase per produk &amp; business_id.</p>
         </div>
       </section>
 
@@ -2258,26 +2054,26 @@
 
           <!-- Info Produk -->
           <div class="mt-4 flex items-center gap-3.5">
-            <img src="https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=240&q=80"
-              alt="Iced Aren Latte" class="w-16 h-16 rounded-2xl object-cover border border-white/15 shrink-0" />
+            <img id="konfProdImg" src="https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=240&q=80"
+              alt="Produk" class="w-16 h-16 rounded-2xl object-cover border border-white/15 shrink-0" />
             <div class="min-w-0">
-              <h2 class="text-[17px] font-extrabold text-white truncate">Iced Aren Latte</h2>
-              <p class="text-[11px] text-white/75">PRD-001 &bull; Coffee</p>
+              <h2 id="konfProdName" class="text-[17px] font-extrabold text-white truncate">-</h2>
+              <p id="konfProdMeta" class="text-[11px] text-white/75">- &bull; -</p>
               <span
-                class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-[#F0A522]/20 border border-[#F0A522]/35 text-[#F0A522] text-[10px] font-bold">Perubahan
-                belum disimpan</span>
+                class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-[#F0A522]/20 border border-[#F0A522]/35 text-[#F0A522] text-[10px] font-bold">Menunggu
+                konfirmasi penyimpanan</span>
             </div>
           </div>
 
-          <!-- Versi Resep V3 -> V4 -->
+          <!-- Versi Resep -->
           <div class="mt-4 rounded-xl bg-white/10 border border-white/10 p-3">
             <p class="text-[10.5px] text-white/70">Versi resep</p>
             <div class="flex items-center justify-between mt-1">
-              <span class="text-lg font-extrabold text-white">V3</span>
+              <span id="konfPrevVersion" class="text-lg font-extrabold text-white">V1</span>
               <i data-lucide="arrow-right" class="w-4 h-4 text-[#F0A522]"></i>
-              <span class="text-lg font-extrabold text-[#F0A522]">V4</span>
+              <span id="konfNextVersion" class="text-lg font-extrabold text-[#F0A522]">V2</span>
             </div>
-            <p class="text-[10.5px] text-white/65 mt-1">Versi baru akan dibuat setelah dikonfirmasi.</p>
+            <p class="text-[10.5px] text-white/65 mt-1">Versi baru akan disimpan ke Supabase setelah dikonfirmasi.</p>
           </div>
         </div>
 
@@ -2287,67 +2083,35 @@
           <div class="netto-card p-4 space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-[14px] font-extrabold text-[#0F172A]">Ringkasan perubahan</h3>
-              <span class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-bold">2
+              <span id="konfChangeCountBadge" class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-bold">0
                 perubahan</span>
             </div>
 
-            <div class="rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] p-3">
-              <p class="text-xs font-bold text-[#0F172A]">Susu Full Cream</p>
-              <div class="grid grid-cols-2 gap-3 mt-2">
-                <div>
-                  <p class="text-[10px] text-[#64748B]">Sebelumnya</p>
-                  <p class="text-sm font-extrabold text-[#DC2626] tabular-nums">120 ml</p>
-                  <p class="text-[10.5px] text-[#64748B] tabular-nums">Rp2.160</p>
-                </div>
-                <div>
-                  <p class="text-[10px] text-[#64748B]">Perubahan</p>
-                  <p class="text-sm font-extrabold text-[#16A36A] tabular-nums">150 ml</p>
-                  <p class="text-[10.5px] text-[#64748B] tabular-nums">Rp2.700</p>
-                </div>
-              </div>
+            <div id="konfChangesList" class="space-y-2.5">
+              <p class="text-xs text-[#64748B] py-2">Memuat rincian perubahan resep...</p>
             </div>
-
-            <div class="rounded-xl bg-[#F8FAFC] border border-[#E6EAF1] p-3">
-              <p class="text-xs font-bold text-[#0F172A]">Es Batu</p>
-              <div class="grid grid-cols-2 gap-3 mt-2">
-                <div>
-                  <p class="text-[10px] text-[#64748B]">Sebelumnya</p>
-                  <p class="text-sm font-extrabold text-[#DC2626] tabular-nums">100 gram</p>
-                  <p class="text-[10.5px] text-[#64748B] tabular-nums">Rp250</p>
-                </div>
-                <div>
-                  <p class="text-[10px] text-[#64748B]">Perubahan</p>
-                  <p class="text-sm font-extrabold text-[#16A36A] tabular-nums">120 gram</p>
-                  <p class="text-[10.5px] text-[#64748B] tabular-nums">Rp300</p>
-                </div>
-              </div>
-            </div>
-
-            <p class="text-[10.5px] text-[#64748B]">Bahan lainnya tidak mengalami perubahan.</p>
           </div>
 
           <!-- Dampak Terhadap HPP -->
           <div class="netto-card p-4 space-y-2.5">
             <h3 class="text-[14px] font-extrabold text-[#0F172A]">Dampak terhadap HPP</h3>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[#64748B]">HPP sebelumnya (V3)</span>
-              <span class="font-bold text-[#0F172A] tabular-nums">Rp9.200</span>
+              <span id="konfPrevHppLabel" class="text-[#64748B]">HPP sebelumnya</span>
+              <span id="konfPrevHpp" class="font-bold text-[#0F172A] tabular-nums">Rp0</span>
             </div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[#64748B]">Penambahan biaya bahan</span>
-              <span class="font-bold text-[#D97706] tabular-nums">+Rp590</span>
+              <span class="text-[#64748B]">Selisih biaya HPP</span>
+              <span id="konfHppDelta" class="font-bold text-[#D97706] tabular-nums">Rp0</span>
             </div>
             <div class="border-t border-[#E6EAF1] pt-2.5 flex items-center justify-between">
-              <span class="text-sm font-extrabold text-[#0F172A]">HPP baru (V4)</span>
-              <span class="text-lg font-extrabold text-[#0F172A] tabular-nums">Rp9.790</span>
+              <span id="konfNewHppLabel" class="text-sm font-extrabold text-[#0F172A]">HPP baru</span>
+              <span id="konfNewHpp" class="text-lg font-extrabold text-[#0F172A] tabular-nums">Rp0</span>
             </div>
-            <div
-              class="rounded-xl bg-[#FEF3C7] px-3 py-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#B45309] w-full">
-              <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
-              <span>HPP naik 6,41%</span>
+            <div id="konfHppBadge"
+              class="rounded-xl bg-[#F1F5F9] px-3 py-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#475569] w-full">
+              <i data-lucide="info" class="w-3.5 h-3.5"></i>
+              <span>HPP tidak berubah</span>
             </div>
-            <p class="text-[10.5px] text-[#64748B]">Simulasi menggunakan harga bahan yang sama dengan versi sebelumnya.
-            </p>
           </div>
 
           <!-- Dampak Terhadap Harga Jual -->
@@ -2355,19 +2119,19 @@
             <h3 class="text-[14px] font-extrabold text-[#0F172A]">Dampak terhadap harga jual</h3>
             <div class="flex items-center justify-between text-xs">
               <span class="text-[#64748B]">Harga jual offline</span>
-              <span class="font-bold text-[#0F172A] tabular-nums">Rp25.000</span>
+              <span id="konfSellPrice" class="font-bold text-[#0F172A] tabular-nums">Rp0</span>
             </div>
             <div class="flex items-center justify-between text-xs">
               <span class="text-[#64748B]">Laba kotor sebelum perubahan</span>
-              <span class="font-bold text-[#0F172A] tabular-nums">Rp15.800</span>
+              <span id="konfPrevProfit" class="font-bold text-[#0F172A] tabular-nums">Rp0</span>
             </div>
             <div class="flex items-center justify-between text-xs">
               <span class="text-[#64748B]">Laba kotor setelah perubahan</span>
-              <span class="font-extrabold text-[#16A36A] tabular-nums">Rp15.210</span>
+              <span id="konfNewProfit" class="font-extrabold text-[#16A36A] tabular-nums">Rp0</span>
             </div>
             <div class="flex items-center justify-between text-xs pt-1 border-t border-[#E6EAF1]">
               <span class="text-[#64748B]">Margin baru</span>
-              <span class="font-extrabold text-[#0F172A] tabular-nums">60,84%</span>
+              <span id="konfNewMargin" class="font-extrabold text-[#0F172A] tabular-nums">0%</span>
             </div>
             <p class="text-[10.5px] text-[#64748B]">Harga jual tidak berubah otomatis. Pengguna dapat mengevaluasi harga
               jual setelah resep disimpan.</p>
@@ -2386,13 +2150,14 @@
                 <option value="Kenaikan harga bahan baku">Kenaikan harga bahan baku</option>
                 <option value="Efisiensi porsi dan kemasan">Efisiensi porsi dan kemasan</option>
                 <option value="Perubahan supplier bahan">Perubahan supplier bahan</option>
+                <option value="Pembuatan / pembaruan resep aktif">Pembuatan / pembaruan resep aktif</option>
               </select>
             </div>
             <div>
               <label for="confirmReasonNote" class="block text-[11px] font-semibold text-[#64748B] mb-1">Catatan
                 tambahan</label>
-              <textarea id="confirmReasonNote" rows="2"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[#E6EAF1] text-xs text-[#0F172A] focus:outline-none focus:border-[#142B50]">Takaran susu dan es batu disesuaikan berdasarkan evaluasi produk.</textarea>
+              <textarea id="confirmReasonNote" rows="2" placeholder="Tulis catatan perubahan resep (opsional)..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-[#E6EAF1] text-xs text-[#0F172A] focus:outline-none focus:border-[#142B50]"></textarea>
             </div>
           </div>
 
@@ -2401,9 +2166,8 @@
             <i data-lucide="shield-check" class="w-4 h-4 text-[#1D3178] shrink-0 mt-0.5"></i>
             <div>
               <p class="text-xs font-bold text-[#142B50]">Perlindungan data transaksi</p>
-              <p class="text-[11px] text-[#334155] leading-relaxed mt-0.5">
-                Setelah disimpan, V4 akan menjadi versi resep aktif. V3 tetap tersimpan sebagai riwayat. Transaksi yang
-                sudah terjadi tetap menggunakan snapshot HPP dan resep saat transaksi dibuat.
+              <p id="konfProtectionNote" class="text-[11px] text-[#334155] leading-relaxed mt-0.5">
+                Versi baru akan disimpan sebagai versi resep aktif. Versi sebelumnya tetap tersimpan di riwayat audit trail, dan transaksi lama tetap menggunakan snapshot HPP historisnya.
               </p>
             </div>
           </div>
@@ -2423,12 +2187,11 @@
           </button>
 
           <button type="button" onclick="navigateTo('view-resep')"
-            class="w-full py-3 rounded-full bg-white border border-[#E6EAF1] text-[#142B50] font-bold text-xs hover:bg-[#F8FAFC] netto-transition">
-            Kembali ke Edit Resep
+            class="w-full py-3 rounded-full bg-white border border-[#E6EAF1] text-[#142B50] font-bold text-xs hover:bg-[#F8FAFC] cursor-pointer netto-transition">
+            Kembali ke Detail Resep
           </button>
 
-          <p class="text-[10.5px] text-[#94A3B8] text-center">Prototype interaktif dengan data simulasi, belum terhubung
-            ke Supabase.</p>
+          <p class="text-[10.5px] text-[#94A3B8] text-center">Tersinkronisasi langsung dengan tabel recipe_versions &amp; product_recipes di Supabase.</p>
         </div>
       </section>
 
@@ -4250,6 +4013,42 @@
             class="px-4 py-2 rounded-xl bg-[#F4F6FA] text-xs font-bold text-[#142B50] hover:bg-[#E6EAF1]">Batal</button>
           <button type="button" id="btnConfirmDeleteIng" onclick="confirmDeleteIngredient()"
             class="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold shadow-sm">Ya,
+            Hapus</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL KONFIRMASI HAPUS PRODUK (KATALOG PRODUK)
+       ====================================================================== -->
+  <div id="modalDeleteProduct"
+    class="hidden fixed inset-0 z-50 bg-[#0B162C]/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white border border-[#E6EAF1] shadow-2xl overflow-hidden text-[#0F172A]">
+      <div class="p-5 space-y-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+            <i data-lucide="trash-2" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm font-extrabold text-[#142B50]">Hapus Produk?</h3>
+            <p class="text-xs text-[#64748B] mt-1 leading-relaxed">Yakin ingin menghapus produk <strong id="deleteProdName"
+                class="text-[#0F172A]">-</strong>? Produk akan dihapus dari katalog dan kasir. Riwayat transaksi lama
+              tetap aman.</p>
+          </div>
+        </div>
+
+        <div id="deleteProdError"
+          class="hidden rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 p-3 flex items-start gap-2 text-[#DC2626]">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <p id="deleteProdErrorText" class="text-xs font-semibold leading-snug"></p>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeDeleteProductModal()"
+            class="px-4 py-2 rounded-xl bg-[#F4F6FA] text-xs font-bold text-[#142B50] hover:bg-[#E6EAF1] cursor-pointer">Batal</button>
+          <button type="button" id="btnConfirmDeleteProd" onclick="confirmDeleteProduct()"
+            class="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold shadow-sm cursor-pointer">Ya,
             Hapus</button>
         </div>
       </div>

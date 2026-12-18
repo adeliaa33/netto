@@ -207,6 +207,7 @@
       .on("postgres_changes", { event: "*", schema: "public", table: "product_recipes", filter }, scheduleRealtimeRefresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "sales", filter }, scheduleRealtimeRefresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "sale_items", filter }, scheduleRealtimeRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "recipe_versions", filter }, scheduleRealtimeRefresh)
       .subscribe();
     realtimeChannel = ch;
   }
@@ -239,36 +240,33 @@
         runtime.employees = [];
       }
 
-      // 2. Muat bahan baku (owner & finance)
-      if (role !== "cashier") {
-        const { data: ingData, error: ingErr } = await db
-          .from("ingredients")
-          .select("*")
-          .eq("business_id", biz.id)
-          .order("created_at", { ascending: false });
-        if (ingErr) throw ingErr;
-        runtime.ingredients = (ingData || []).map((row) => {
-          const stockQty = Number(row.stock_qty) || 0;
-          const conv = Number(row.conversion_factor) || 1;
-          return {
-            id: row.id,
-            businessId: row.business_id,
-            name: row.name,
-            category: "Bahan Baku",
-            purchasePrice: Number(row.purchase_price) || 0,
-            purchaseQty: stockQty,
-            purchaseUnit: row.purchase_unit || "gram",
-            conversionFactor: conv,
-            baseQty: stockQty * conv,
-            baseUnit: row.usage_unit || "gram",
-            yieldPercent: Number(row.yield_percent) || 100,
-            netUnitCost: Number(row.net_unit_cost) || 0,
-            updatedAt: row.created_at ? new Date(row.created_at).toLocaleDateString("id-ID") : "-",
-          };
-        });
-      } else {
-        runtime.ingredients = [];
-      }
+      // 2. Muat bahan baku (semua role butuh stok aktual untuk alarm & pemotongan stok;
+      //    role kasir hanya menerima kuantitas/satuan, harga dinolkan demi RBAC)
+      const { data: ingData, error: ingErr } = await db
+        .from("ingredients")
+        .select("*")
+        .eq("business_id", biz.id)
+        .order("created_at", { ascending: false });
+      if (ingErr) throw ingErr;
+      runtime.ingredients = (ingData || []).map((row) => {
+        const stockQty = Number(row.stock_qty) || 0;
+        const conv = Number(row.conversion_factor) || 1;
+        return {
+          id: row.id,
+          businessId: row.business_id,
+          name: row.name,
+          category: "Bahan Baku",
+          purchasePrice: role === "cashier" ? 0 : Number(row.purchase_price) || 0,
+          purchaseQty: stockQty,
+          purchaseUnit: row.purchase_unit || "gram",
+          conversionFactor: conv,
+          baseQty: stockQty * conv,
+          baseUnit: row.usage_unit || "gram",
+          yieldPercent: Number(row.yield_percent) || 100,
+          netUnitCost: role === "cashier" ? 0 : Number(row.net_unit_cost) || 0,
+          updatedAt: row.created_at ? new Date(row.created_at).toLocaleDateString("id-ID") : "-",
+        };
+      });
 
       // 3. Muat produk & resep BOM
       const { data: prodData, error: prodErr } = await db
@@ -278,14 +276,28 @@
         .order("created_at", { ascending: false });
       if (prodErr) throw prodErr;
 
-      let recipes = [];
+      const { data: recData, error: recErr } = await db
+        .from("product_recipes")
+        .select("*")
+        .eq("business_id", biz.id);
+      if (recErr) throw recErr;
+      const recipes = recData || [];
+
       if (role !== "cashier") {
-        const { data: recData, error: recErr } = await db
-          .from("product_recipes")
-          .select("*")
-          .eq("business_id", biz.id);
-        if (recErr) throw recErr;
-        recipes = recData || [];
+        try {
+          const { data: verData, error: verErr } = await db
+            .from("recipe_versions")
+            .select("*")
+            .eq("business_id", biz.id)
+            .order("version_number", { ascending: false });
+          if (!verErr && verData) {
+            runtime.recipeHistory = verData;
+          }
+        } catch (e) {
+          console.warn("Tabel recipe_versions belum tersedia:", e?.message || e);
+        }
+      } else {
+        runtime.recipeHistory = [];
       }
 
       const ingMap = new Map(runtime.ingredients.map((i) => [i.id, i]));
@@ -299,11 +311,13 @@
               name: ing ? ing.name : "Bahan",
               dosageQty: Number(r.qty_used) || 0,
               unit: ing ? ing.baseUnit : "gram",
-              netUnitCost: ing ? ing.netUnitCost : 0,
+              netUnitCost: role === "cashier" ? 0 : ing ? ing.netUnitCost : 0,
             };
           });
+        const overheadCost = Number(p.overhead_cost) || 0;
+        const batchYield = Math.max(1, Number(p.batch_yield) || 1);
         const computedHpp = bom.length
-          ? C.calculateRecipeHpp({ items: bom, batchYield: 1 }).hppPerPortionRounded
+          ? C.calculateRecipeHpp({ items: bom, overheadCost, batchYield }).hppPerPortionRounded
           : Number(p.total_hpp) || 0;
         return {
           id: p.id,
@@ -314,10 +328,11 @@
           photoUrl:
             p.image_url ||
             "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=300&q=80",
-          batchYield: 1,
+          batchYield,
           packagingCost: 0,
-          overheadCost: 0,
+          overheadCost,
           overheadType: "per_portion",
+          activeRecipeVersion: Number(p.active_recipe_version) || 1,
           offlinePrice: Number(p.offline_price) || 0,
           onlineCommissionPercent: Number(p.platform_fee_percent) || 25,
           bom,
@@ -817,7 +832,7 @@
     const roleEl = document.getElementById("secUserRole");
     const cloudEl = document.getElementById("secCloudStatus");
     const statusBox = document.getElementById("dataSecurityStatus");
-    if (codeEl) codeEl.textContent = biz?.businessCode || "-";
+    if (codeEl) codeEl.textContent = biz?.business_code || biz?.businessCode || biz?.id || "-";
     if (roleEl) roleEl.textContent = user?.role || "-";
     if (cloudEl) {
       const connected = Boolean(window.supabaseClient);
@@ -863,21 +878,36 @@
     }
   }
 
+  function renderAll() {
+    applyRolePermissions();
+    renderDashboard();
+    renderKasirDashboard();
+    renderIngredientsList();
+    renderProductsList();
+    renderKasirCatalog();
+    renderCart();
+    renderKasirHistory();
+    renderActiveTablesAndKitchen();
+    updateLaporanFilters();
+    renderNotifications();
+  }
+
   async function resyncBusinessDataFromModal() {
     const statusBox = document.getElementById("dataSecurityStatus");
     try {
-      if (typeof hydrateBusinessFromSupabase === "function" && getCurrentBusiness()?.id) {
-        await hydrateBusinessFromSupabase(getCurrentBusiness().id);
-      }
+      await syncBusinessDataFromSupabase();
       renderAll();
       if (statusBox) {
         statusBox.textContent = "Data usaha berhasil disinkronkan ulang dari cloud.";
-        statusBox.classList.remove("hidden");
+        statusBox.className =
+          "rounded-xl bg-[#DCFCE7] border border-[#16A36A]/25 p-3 text-xs font-semibold text-[#166534]";
       }
     } catch (err) {
+      console.error("Gagal menyinkronkan ulang data:", err);
       if (statusBox) {
         statusBox.textContent = "Gagal menyinkronkan ulang data: " + (err?.message || "Coba lagi.");
-        statusBox.classList.remove("hidden");
+        statusBox.className =
+          "rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 p-3 text-xs font-semibold text-[#DC2626]";
       }
     }
   }
@@ -2369,8 +2399,9 @@
     const listEl = document.getElementById("productList");
     if (!listEl) return;
     const user = getCurrentUser();
-    const isCashier = user ? normalizeRole(user.role) === "cashier" : false;
-    const all = getBizProducts().filter((p) => (isCashier ? p.isActive !== false : true));
+    const role = user ? normalizeRole(user.role) : "";
+    const isCashier = role === "cashier";
+    const all = getBizProducts().filter((p) => p.isActive !== false);
     const query = (document.getElementById("productSearch")?.value || document.getElementById("prodSearch")?.value || "").trim().toLowerCase();
 
     const filtered = all.filter((p) => {
@@ -2381,13 +2412,31 @@
 
     const countEl = document.getElementById("prodTotalCount");
     const avgEl = document.getElementById("prodAvgMargin");
+    const bomCountEl = document.getElementById("prodBomSummaryCount");
+    const evalCountEl = document.getElementById("prodEvalSummaryCount");
+    const foundCountEl = document.getElementById("productCountText");
+
     if (countEl) countEl.textContent = `${all.length} Produk`;
-    if (avgEl && !isCashier) {
-      if (all.length === 0) avgEl.textContent = "0%";
-      else {
-        const avg = all.reduce((s, p) => s + C.calculateMargin(p.offlinePrice, p.hppPerPortion).marginPercent, 0) / all.length;
-        avgEl.textContent = `${avg.toFixed(1)}%`;
-      }
+    document.querySelectorAll(".prod-total-mirror").forEach((el) => {
+      el.textContent = `${all.length} Produk`;
+    });
+    if (foundCountEl) foundCountEl.textContent = `${filtered.length} produk ditemukan`;
+
+    if (!isCashier) {
+      const avgVal =
+        all.length === 0
+          ? "0%"
+          : `${(all.reduce((s, p) => s + C.calculateMargin(p.offlinePrice, p.hppPerPortion).marginPercent, 0) / all.length).toFixed(1)}%`;
+      if (avgEl) avgEl.textContent = avgVal;
+      document.querySelectorAll(".prod-margin-mirror").forEach((el) => {
+        el.textContent = avgVal;
+      });
+      const bomCount = all.filter((p) => Array.isArray(p.bom) && p.bom.length > 0).length;
+      const evalCount = all.filter(
+        (p) => C.calculateMargin(p.offlinePrice, p.hppPerPortion).status.tone !== "green"
+      ).length;
+      if (bomCountEl) bomCountEl.textContent = String(bomCount);
+      if (evalCountEl) evalCountEl.textContent = `${evalCount} Produk`;
     }
 
     if (filtered.length === 0) {
@@ -2498,15 +2547,107 @@
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" onclick="openProductRecipe('${p.id}')"
-                  class="flex-1 py-2 rounded-xl bg-[#F4F6FA] text-[#142B50] font-bold hover:bg-[#E6EAF1]">Lihat Resep</button>
+                  class="flex-1 py-2 rounded-xl bg-[#F4F6FA] text-[#142B50] font-bold hover:bg-[#E6EAF1] cursor-pointer">Lihat Resep</button>
                 <button type="button" onclick="openEditProductForm('${p.id}')"
-                  class="flex-1 py-2 rounded-xl bg-[#142B50] text-white font-bold hover:bg-[#0F2240]">Edit Produk</button>
+                  class="flex-1 py-2 rounded-xl bg-[#142B50] text-white font-bold hover:bg-[#0F2240] cursor-pointer">Edit Produk</button>
+                <button type="button" onclick="deleteProduct('${p.id}')" title="Hapus Produk"
+                  class="px-3.5 py-2 rounded-xl bg-[#FEE2E2] text-[#DC2626] font-bold hover:bg-[#FECACA] inline-flex items-center justify-center gap-1 cursor-pointer">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <span>Hapus</span>
+                </button>
               </div>
             </div>
           </div>`;
       })
       .join("");
     if (window.lucide) window.lucide.createIcons();
+  }
+
+  let deletingProductId = null;
+
+  function deleteProduct(id) {
+    const user = getCurrentUser();
+    const role = user ? normalizeRole(user.role) : "";
+    if (role !== "owner" && role !== "finance") return;
+    const prod = getBizProducts().find((p) => p.id === id);
+    if (!prod) return;
+    deletingProductId = id;
+    const nameEl = document.getElementById("deleteProdName");
+    if (nameEl) nameEl.textContent = prod.name;
+    document.getElementById("deleteProdError")?.classList.add("hidden");
+    document.getElementById("modalDeleteProduct")?.classList.remove("hidden");
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeDeleteProductModal() {
+    deletingProductId = null;
+    document.getElementById("modalDeleteProduct")?.classList.add("hidden");
+  }
+
+  async function confirmDeleteProduct() {
+    const biz = getCurrentBusiness();
+    const user = getCurrentUser();
+    const role = user ? normalizeRole(user.role) : "";
+    if (!biz || !deletingProductId || (role !== "owner" && role !== "finance")) return;
+    const btn = document.getElementById("btnConfirmDeleteProd");
+    const errBox = document.getElementById("deleteProdError");
+    const errText = document.getElementById("deleteProdErrorText");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Menghapus...";
+    }
+    try {
+      const db = getDb();
+      const { data: usedRows, error: chkErr } = await db
+        .from("sale_items")
+        .select("id")
+        .eq("product_id", deletingProductId)
+        .limit(1);
+      if (chkErr) throw chkErr;
+
+      const { error: recDelErr } = await db
+        .from("product_recipes")
+        .delete()
+        .eq("product_id", deletingProductId)
+        .eq("business_id", biz.id);
+      if (recDelErr) throw recDelErr;
+
+      if (usedRows && usedRows.length > 0) {
+        const { error: softErr } = await db
+          .from("products")
+          .update({ is_active: false })
+          .eq("id", deletingProductId)
+          .eq("business_id", biz.id);
+        if (softErr) throw softErr;
+      } else {
+        try {
+          await db
+            .from("recipe_versions")
+            .delete()
+            .eq("product_id", deletingProductId)
+            .eq("business_id", biz.id);
+        } catch (_) {}
+        const { error: delErr } = await db
+          .from("products")
+          .delete()
+          .eq("id", deletingProductId)
+          .eq("business_id", biz.id);
+        if (delErr) throw delErr;
+      }
+
+      closeDeleteProductModal();
+      await syncBusinessDataFromSupabase();
+      renderAll();
+    } catch (err) {
+      console.error("Gagal menghapus produk:", err);
+      if (errText) errText.textContent = `Gagal menghapus produk: ${err?.message || err}`;
+      if (errBox) errBox.classList.remove("hidden");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Ya, Hapus";
+      }
+    }
   }
 
   function openProductRecipe(prodId) {
@@ -5082,7 +5223,11 @@
     openCreateProductForm,
     openAddProductForm: openCreateProductForm,
     openEditProductForm,
+    deleteProduct,
+    closeDeleteProductModal,
+    confirmDeleteProduct,
     openProductRecipe,
+    renderAll,
     addBomIngredient,
     updateBomItem,
     removeBomRow,
